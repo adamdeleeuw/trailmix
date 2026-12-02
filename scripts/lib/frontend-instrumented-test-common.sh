@@ -70,6 +70,10 @@ discover_test_files() {
 
 ensure_backend() {
   local start_script="$ROOT/scripts/run-backend.sh"
+  if curl -fsS -o /dev/null --max-time 3 http://localhost:3000/health 2>/dev/null; then
+    info "Backend already running on :3000; using it"
+    return 0
+  fi
   if [[ ! -f "$start_script" ]]; then
     info "No scripts/run-backend.sh; skipping backend startup."
     return 0

@@ -13,7 +13,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const SECOND_MS = 1000;
 
 beforeEach(() => {
-  setClock('2026-11-18T20:00:00Z');
+  setClock('2037-11-18T20:00:00Z');
   // fakes Google's token check: automated tests can't get a real Google token
   jest.spyOn(OAuth2Client.prototype, 'verifyIdToken').mockImplementation((() => Promise.resolve(new LoginTicket('env', {
     iss: 'https://accounts.google.com',

@@ -15,6 +15,9 @@ import java.time.Instant
 import java.time.format.DateTimeParseException
 import java.time.temporal.ChronoUnit
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONException
@@ -310,8 +313,39 @@ object BackendApi : AuthApi, ProfileApi, AccountApi, TripApi, LiveUpdateApi, Par
     override suspend fun deleteTrip(sessionToken: String, id: String) =
         request("DELETE", "$TRIPS_PATH/${encodePathSegment(id)}", sessionToken) {}
 
-    override suspend fun getLiveUpdate(sessionToken: String, tripId: String, fromLeg: Int) =
-        request("GET", "$TRIPS_PATH/${encodePathSegment(tripId)}/live?fromLeg=$fromLeg", sessionToken) { it.toLiveUpdate() }
+    // a blocking read ignores cancellation, so a watcher disconnects when the caller is cancelled, which ends the read
+    override suspend fun streamLiveUpdates(sessionToken: String, tripId: String, fromLeg: Int, onUpdate: (LiveUpdate) -> Unit) =
+        coroutineScope {
+            val path = "$TRIPS_PATH/${encodePathSegment(tripId)}/live/stream?fromLeg=$fromLeg"
+            val connection = URL(baseUrl + path).openConnection() as HttpURLConnection
+            val closer = launch {
+                try {
+                    awaitCancellation()
+                } finally {
+                    connection.disconnect()
+                }
+            }
+            try {
+                withContext(Dispatchers.IO) {
+                    connection.connectTimeout = TIMEOUT_MS
+                    connection.readTimeout = STREAM_READ_TIMEOUT_MS
+                    connection.setRequestProperty("Authorization", "Bearer $sessionToken")
+                    connection.setRequestProperty("Accept", "text/event-stream")
+                    when (val code = connection.responseCode) {
+                        HTTP_OK -> connection.inputStream.bufferedReader().use { reader ->
+                            readSseData(reader) { onUpdate(parseLiveEvent(it)) }
+                        }
+                        HTTP_UNAUTHORIZED -> throw UnauthorizedException()
+                        else -> connection.errorBody().let { error ->
+                            throw HttpException(code, error?.optString("error")?.ifEmpty { null }, error?.optString("code")?.ifEmpty { null })
+                        }
+                    }
+                }
+            } finally {
+                closer.cancel()
+                connection.disconnect()
+            }
+        }
 
     override suspend fun saveGasPrice(sessionToken: String, centsPerLitre: Double) =
         request("PUT", "/api/users/me/gas-price", sessionToken, JSONObject().put("centsPerLitre", centsPerLitre)) {
@@ -360,6 +394,8 @@ object BackendApi : AuthApi, ProfileApi, AccountApi, TripApi, LiveUpdateApi, Par
 }
 
 private const val TIMEOUT_MS = 10_000
+// longer than two of the live stream's 20 s heartbeats, so only a dead connection times out
+private const val STREAM_READ_TIMEOUT_MS = 45_000
 private val baseUrl = BuildConfig.API_BASE_URL.trimEnd('/')
 
 // JSONObject.NULL so an unknown cost is sent as an explicit null
@@ -454,6 +490,15 @@ private suspend fun <T> request(
     } finally {
         connection.disconnect()
     }
+}
+
+// one live stream event, where a malformed one (e.g. from a captive portal) becomes an IOException like a bad body
+private fun parseLiveEvent(data: String): LiveUpdate = try {
+    JSONObject(data).toLiveUpdate()
+} catch (e: JSONException) {
+    throw IOException("Malformed live update", e)
+} catch (e: DateTimeParseException) {
+    throw IOException("Malformed date", e)
 }
 
 // an error response's { error, code? } body, or null if there's none or it isn't JSON

@@ -12,3 +12,8 @@ process.env.DATA_KEY ??= Buffer.alloc(32, 7).toString('base64');
 process.env.BIKE_STATION_CANDIDATE_COUNT = '5';
 process.env.MAX_BIKE_TO_TRANSIT_DISTANCE_METERS = '5000';
 process.env.MAX_BICYCLE_ONLY_DISTANCE_METERS = '50000';
+// the request limits and plan caps as the code's defaults, whatever a local backend/.env sets for e2e runs
+// (RATE_LIMITS_DISABLED, PLAN_DAILY_CAP); '' because dotenv doesn't override a variable that's set. Tests set their own
+process.env.RATE_LIMITS_DISABLED = '';
+process.env.PLAN_DAILY_CAP = '';
+process.env.PLAN_MONTHLY_CAP = '';

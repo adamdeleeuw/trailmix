@@ -1,5 +1,7 @@
 import type { Request, Response } from 'express';
 import type { AuthLocals } from '../middleware/require-session.middleware';
+import type { LiveUpdate } from '../models/live-update.model';
+import { liveFeeds } from '../services/live-feeds';
 import { liveUpdateFor } from '../services/live-updates.service';
 import {
   deletePlannedTrip,
@@ -134,28 +136,37 @@ export async function removeTrip(req: Request, res: Response<unknown, AuthLocals
   res.status(status).json({ error });
 }
 
+/** How often an open live stream checks for a new update. Answered from the poller's memory, so it costs no TransLink request. */
+export const STREAM_CHECK_MS = 5_000;
+/** Every this many checks (20 s) the stream sends a heartbeat comment, so proxies keep it open, and checks the trip is still active. */
+export const STREAM_HEARTBEAT_CHECKS = 4;
+
 /**
- * Returns TransLink's live times and alerts for the signed-in user's active trip, for Navigation (#87).
+ * Pushes TransLink's live times and alerts for the signed-in user's active trip to Navigation (#87), as Server-Sent
+ * Events.
  *
  * @remarks
- * `GET /api/users/me/trips/:id/live?fromLeg=N`, requires a session. `fromLeg` is the leg the rider is on (default
- * 0); legs before it are done, and once no transit leg is left only alerts are polled. The app polls this every
- * 15 s. The body is a `LiveUpdate` (see `models/live-update.model.ts`); when TransLink can't be used (no key, the
- * daily cap, a refusal, an error, stale or undecodable data) it's `live: false` with the scheduled times.
- * - `200 LiveUpdate`
+ * `GET /api/users/me/trips/:id/live/stream?fromLeg=N`, requires a session. `fromLeg` is the leg the rider is on
+ * (default 0); legs before it are done, and once no transit leg is left only alerts are polled. The app opens it once
+ * per leg and keeps it open. Errors before the stream starts are ordinary JSON responses:
+ * - `200 text/event-stream`: a `data: <LiveUpdate>` event at once (see `models/live-update.model.ts`), then another
+ *   only when something but `updatedAt` changes (checked every {@link STREAM_CHECK_MS}), and a `: ping` comment every 20 s. The
+ *   stream ends when the trip stops being active. When TransLink can't be used (no key, the daily cap, a refusal, an
+ *   error, stale or undecodable data) the update is `live: false` with the scheduled times.
  * - `400 { error }`: `fromLeg` isn't a leg of the trip.
  * - `401 { error }`: no valid session, or the account was deleted.
  * - `404 { error }`: the user has no trip with that ID, including another user's trip.
  * - `409 { error }`: the trip isn't ACTIVE.
  * - `500 { error }`: database error.
  */
-export async function getLiveUpdate(req: Request, res: Response<unknown, AuthLocals>): Promise<void> {
+export async function streamLiveUpdates(req: Request, res: Response<unknown, AuthLocals>): Promise<void> {
+  const userId = res.locals.auth.user._id;
   const tripId = parseObjectId(req.params.id);
   if (tripId === undefined) {
     res.status(NOT_FOUND).json({ error: NOT_FOUND_ERROR });
     return;
   }
-  const trip = await findLiveTrip(res.locals.auth.user._id, tripId);
+  const trip = await findLiveTrip(userId, tripId);
   if (trip.status === 'NOT_FOUND') {
     res.status(NOT_FOUND).json({ error: NOT_FOUND_ERROR });
     return;
@@ -169,5 +180,47 @@ export async function getLiveUpdate(req: Request, res: Response<unknown, AuthLoc
     res.status(BAD_REQUEST).json({ error: 'Invalid fromLeg' });
     return;
   }
-  res.status(OK).json(await liveUpdateFor(tripId.toHexString(), trip.legs, fromLeg));
+
+  const id = tripId.toHexString();
+  // what the rider would see: updatedAt moves on every TransLink poll, and the app doesn't show it
+  const seen = (update: LiveUpdate) => JSON.stringify({ ...update, updatedAt: null });
+  // the first update comes before the headers, so a failure here is still an ordinary 500
+  const first = await liveUpdateFor(id, trip.legs, fromLeg);
+  let last = seen(first);
+  res.status(OK).set({ 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
+  res.write(`data: ${JSON.stringify(first)}\n\n`);
+
+  let closed = false;
+  let timer: unknown = null;
+  let checks = 0;
+  res.on('close', () => {
+    closed = true;
+    if (timer !== null) liveFeeds.clearTimer(timer);
+    timer = null;
+  });
+
+  const check = async (): Promise<void> => {
+    timer = null;
+    checks += 1;
+    try {
+      if (checks % STREAM_HEARTBEAT_CHECKS === 0) {
+        if ((await findLiveTrip(userId, tripId)).status !== 'ACTIVE') {
+          res.end(); // the trip ended elsewhere; the app's reconnect gets 404 or 409 and stops
+          return;
+        }
+        if (!closed) res.write(': ping\n\n');
+      }
+      const update = await liveUpdateFor(id, trip.legs, fromLeg);
+      if (!closed && seen(update) !== last) {
+        last = seen(update);
+        res.write(`data: ${JSON.stringify(update)}\n\n`);
+      }
+    } catch (error) {
+      console.error('Live update stream failed:', error instanceof Error ? error.name : 'unknown'); // never the message
+      res.end(); // the app reconnects
+      return;
+    }
+    if (!closed) timer = liveFeeds.setTimer(check, STREAM_CHECK_MS);
+  };
+  if (!closed) timer = liveFeeds.setTimer(check, STREAM_CHECK_MS);
 }

@@ -1,12 +1,13 @@
 package com.example.cpen321application.e2e
 
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.test.espresso.Espresso.pressBack
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import com.example.cpen321application.data.Profile
 import com.example.cpen321application.data.ProfileApi
 import com.example.cpen321application.data.SessionStore
@@ -52,7 +53,7 @@ class QuestionnaireBackTest {
 
     @Test
     fun keepGoingClosesTheDialog() {
-        pressBack()
+        systemBack()
         rule.onNodeWithText("Leave setup?").assertIsDisplayed()
         rule.onNodeWithText("Keep going").performClick()
         rule.onNodeWithText("Leave setup?").assertDoesNotExist()
@@ -61,17 +62,24 @@ class QuestionnaireBackTest {
 
     @Test
     fun backAgainClosesTheDialog() {
-        pressBack()
+        systemBack()
         rule.onNodeWithText("Leave setup?").assertIsDisplayed() // waits for the dialog, so the next Back reaches it
-        pressBack()
+        systemBack()
         rule.onNodeWithText("Leave setup?").assertDoesNotExist()
         assertFalse(signedOut)
     }
 
     @Test
     fun signOutSignsOut() {
-        pressBack()
+        systemBack()
         rule.onNodeWithText("Sign out").performClick()
         assertTrue(signedOut)
+    }
+
+    // the device's Back key, sent to whichever window has focus. Espresso's pressBack waits for the activity's window
+    // to have focus, which it doesn't while the dialog is open (seen on API 36), so the second Back would time out
+    private fun systemBack() {
+        InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+        rule.waitForIdle()
     }
 }

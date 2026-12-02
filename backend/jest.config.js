@@ -13,7 +13,9 @@ module.exports = {
   collectCoverageFrom: ['src/**/*.ts'],
   collectCoverage: true,
   coverageDirectory: 'coverage',
-  coverageReporters: ['text', 'lcov', 'html', 'text-summary', 'json-summary'],
+  // the second 'text' writes the per-file table to coverage-table.txt in the run's coverage directory, cut to 120
+  // columns so the interface test scripts can print it on its own for a screenshot
+  coverageReporters: ['text', ['text', { file: 'coverage-table.txt', maxCols: 120 }], 'lcov', 'html', 'text-summary', 'json-summary'],
   coveragePathIgnorePatterns: [
     '/node_modules/',
     '/dist/',

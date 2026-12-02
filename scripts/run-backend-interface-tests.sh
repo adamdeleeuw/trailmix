@@ -59,7 +59,20 @@ run_interface_tests() {
   info "Running $label interface tests with coverage (${test_paths[*]})..."
   npm test -- "${test_paths[@]}" --coverage --coverageDirectory="$coverage_dir" --maxWorkers="$JEST_MAX_WORKERS"
   label_html_report "$title" "$coverage_dir"
+  print_coverage_table "$title" "$coverage_dir"
   echo
+}
+
+# Prints the run's per-file coverage table (written by jest.config.js) under its
+# own heading, away from the test output, so it can be screenshotted.
+print_coverage_table() {
+  local title="$1"
+  local table="$2/coverage-table.txt"
+
+  [[ -f "$table" ]] || { warn "No coverage table at $table."; return; }
+  echo
+  info "$title: coverage by file ($table)"
+  cat "$table"
 }
 
 # ---------------------------------------------------------------------------

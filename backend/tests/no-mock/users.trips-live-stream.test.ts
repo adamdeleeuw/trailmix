@@ -1,32 +1,36 @@
-import request from 'supertest';
 import { createApp } from '../../src/app';
 import { TranslinkQuotaModel } from '../../src/models/translink-quota.model';
 import { liveFeeds } from '../../src/services/live-feeds';
-import { bearer, createSignedInUser } from '../helpers/auth';
+import { createSignedInUser } from '../helpers/auth';
 import { useTestDatabase } from '../helpers/db';
 import { busThenWalkLegs, createLiveTrip } from '../helpers/live';
+import { firstLiveUpdate, listen, type TestServer } from '../helpers/live-stream';
 import { createTrip } from '../helpers/trips';
 
-// Interface: GET /api/users/me/trips/:id/live, with the real database and no TransLink key (tests/setup/env.ts
+// Interface: GET /api/users/me/trips/:id/live/stream, with the real database and no TransLink key (tests/setup/env.ts
 // clears it), so nothing reaches TransLink and every answer is the scheduled fallback
 useTestDatabase();
 
-const app = createApp();
+let server: TestServer;
 
-afterEach(() => {
+beforeEach(async () => {
+  server = await listen(createApp());
+});
+
+afterEach(async () => {
+  await server.close();
   liveFeeds.reset();
 });
 
-const getLive = (tripId: string, token: string | null, query = '') => {
-  const req = request(app).get(`/api/users/me/trips/${tripId}/live${query}`);
-  return token === null ? req : req.set('Authorization', bearer(token));
-};
+// the stream's first event, as the app's first connection gets it, or the error response
+const getLive = (tripId: string, token: string | null, query = '') => firstLiveUpdate(server, tripId, token, query);
 
-describe('Unmocked: GET /api/users/me/trips/:id/live', () => {
+describe('Unmocked: GET /api/users/me/trips/:id/live/stream', () => {
   // Input: an active trip that rides the 99 then walks, on its first leg, with no TransLink key configured
   // Expected status code: 200
   // Expected behavior: the trip is loaded, nothing is fetched, and no request is counted against the quota
-  // Expected output: { live: false, updatedAt: null, legs: [the bus leg at its scheduled times, unmatched], alerts: [] }
+  // Expected output: a first event { live: false, updatedAt: null, legs: [the bus leg at its scheduled times, unmatched],
+  //                  alerts: [] }
   test('returns scheduled times when live data is unavailable', async () => {
     const { user, token } = await createSignedInUser();
     const departAt = new Date(Date.now() + 10 * 60_000);
@@ -73,7 +77,7 @@ describe('Unmocked: GET /api/users/me/trips/:id/live', () => {
 
   // Input: fromLeg past the last leg, negative, not a number, and repeated
   // Expected status code: 400
-  // Expected behavior: nothing is polled
+  // Expected behavior: no stream is opened and nothing is polled
   // Expected output: { error: 'Invalid fromLeg' }
   test.each(['?fromLeg=2', '?fromLeg=-1', '?fromLeg=abc', '?fromLeg=0&fromLeg=1'])('rejects %s', async (query) => {
     const { user, token } = await createSignedInUser();
@@ -87,7 +91,7 @@ describe('Unmocked: GET /api/users/me/trips/:id/live', () => {
 
   // Input: a planned trip, and a completed one
   // Expected status code: 409
-  // Expected behavior: only the active trip has live updates
+  // Expected behavior: only the active trip has a live stream
   // Expected output: { error: 'Trip is not active' }
   test.each(['PLANNED', 'COMPLETED'] as const)('rejects a %s trip', async (status) => {
     const { user, token } = await createSignedInUser();

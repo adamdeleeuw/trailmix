@@ -66,6 +66,12 @@ export const env = {
     return value === undefined || value.trim() === '' ? undefined : value;
   },
   
+  // local testing only: RATE_LIMITS_DISABLED=true turns off the per-address and per-user request limits
+  // (rate-limit.middleware.ts), never in production. The shared Google plan caps (plan-quota.service.ts) still apply.
+  get rateLimitsDisabled(): boolean {
+    return process.env.RATE_LIMITS_DISABLED === 'true' && process.env.NODE_ENV !== 'production';
+  },
+
   // TransLink Open API key for live trip updates and alerts (#87). Optional: without it, live updates say live: false
   get translinkApiKey(): string | null {
     const value = process.env.TRANSLINK_API_KEY?.trim();

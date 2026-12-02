@@ -128,7 +128,27 @@ private val ARROW_SIZE = 34.dp
 private const val ALERT_COLLAPSED_LINES = 2
 
 /**
- * Active turn-by-turn and transit guidance shown whenever a trip is in progress.
+ * Navigation (#74), shown whenever the user has an active trip, so reopening the app mid-trip
+ * comes back here. Every leg is navigated in the app, nothing hands off to another app.
+ *
+ * The map follows the user heading-up, with the current leg highlighted and finished legs grey.
+ * Dragging the map stops following until **Re-centre**. On a drive or walk leg the top card shows
+ * the next turn and how far away it is. On a transit leg it says what to board, then where to get
+ * off once the user is riding. **Next leg** is there in case GPS is wrong. Reaching a leg's end
+ * moves to the next leg, and reaching the destination completes the trip. The bottom bar shows
+ * the arrival, the distance left and **End**, which asks first when the user is far from the
+ * destination and cancels the trip if they confirm. After a completed trip, a summary shows
+ * until **Done**.
+ *
+ * While the screen is open, [live] keeps a stream open for the TransLink live times the backend pushes (#87): a
+ * transit leg's card shows when its bus or train really leaves and how late it is, the arrival moves with it, and service alerts
+ * on the legs ahead show in a banner under the card. When the times aren't live, the card says "Scheduled times,
+ * not live".
+ *
+ * Without location permission everything works except the turns and the automatic steps. The
+ * screen stays on.
+ *
+ * @param onUnauthorized Called when the session is no longer valid.
  */
 @Composable
 fun NavigationScreen(trips: TripHistoryViewModel, live: LiveUpdatesViewModel, onUnauthorized: () -> Unit) {
@@ -169,7 +189,7 @@ private fun ActiveTrip(trips: TripHistoryViewModel, live: LiveUpdatesViewModel, 
     val leg = route?.legs?.get(legIndex)
     val line = remember(leg) { leg?.let(::LegLine) }
     val position = line?.let { l -> here?.let { linePosition(l.points, it) } }
-    PollLiveUpdates(live, trip.id, legIndex, onUnauthorized)
+    StreamLiveUpdates(live, trip.id, legIndex, onUnauthorized)
     val update = live.update
 
     if (route != null && line != null) {
@@ -221,12 +241,13 @@ private fun ActiveTrip(trips: TripHistoryViewModel, live: LiveUpdatesViewModel, 
     }
 }
 
+// keeps the backend's live update stream open while the screen is started, from the current leg; a new leg reopens it
 @Composable
-private fun PollLiveUpdates(live: LiveUpdatesViewModel, tripId: String, legIndex: Int, onUnauthorized: () -> Unit) {
+private fun StreamLiveUpdates(live: LiveUpdatesViewModel, tripId: String, legIndex: Int, onUnauthorized: () -> Unit) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val latestOnUnauthorized by rememberUpdatedState(onUnauthorized)
     LaunchedEffect(live, tripId, legIndex, lifecycle) {
-        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { live.poll(tripId, legIndex) { latestOnUnauthorized() } }
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { live.stream(tripId, legIndex) { latestOnUnauthorized() } }
     }
 }
 

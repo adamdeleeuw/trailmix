@@ -23,6 +23,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SdkSuppress
 import androidx.test.platform.app.InstrumentationRegistry
 import com.example.cpen321application.MainActivity
+import com.example.cpen321application.support.resetE2eAccount
 import com.example.cpen321application.data.BackendApi
 import com.example.cpen321application.data.DataStoreSessionStore
 import com.example.cpen321application.data.LOCATION_PERMISSIONS
@@ -60,8 +61,8 @@ private val ARRIVE_BY_TOMORROW = hasText("Arrive by", substring = true) and hasT
  * real backend, Google Places and Google Routes, with nothing mocked.
  *
  * Before running, sign in inside the app on the emulator (`scripts/run-frontend-e2e-tests` waits
- * for this). The account must have finished the questionnaire, have no saved parking spots and
- * no active trip, have a car, and keep the default modes (Drive and Transit). The tests save their own
+ * for this). The account must have finished the questionnaire; setUp then removes its parking spots, cancels an
+ * active trip, restores the default modes (Drive and Transit) and gives it a car if it has none. The tests save their own
  * parking spot through the app and remove it afterwards, put back the car one of them removes, and
  * turn device location back on after the one that turns it off.
  */
@@ -81,7 +82,7 @@ class PlanTripTest {
     fun setUp() {
         token = runBlocking { DataStoreSessionStore(context).token() }
             ?: error("Sign in inside the app on the emulator before running the e2e tests")
-        removeTestSpots() // left behind by a run that stopped early
+        resetE2eAccount(token) // no spots or active trip, the default modes and a car, whatever a stopped run left
         // allowed up front, since the system prompt is outside the app and Compose can't tap it
         LOCATION_PERMISSIONS.forEach { instrumentation.uiAutomation.grantRuntimePermission(context.packageName, it) }
         launchApp()

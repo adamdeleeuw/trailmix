@@ -1,9 +1,9 @@
 /**
- * The live update message the app polls for during Navigation (#87), as agreed in #85.
+ * The live update message pushed to the app during Navigation (#87), as agreed in #85.
  *
  * @remarks
  * This is the only definition of the message on the backend: the builder in `live-updates.service.ts` makes these,
- * and the endpoint sends them as JSON, so dates become ISO 8601 strings. The app's copy is
+ * and the stream endpoint sends each as a JSON Server-Sent Event, so dates become ISO 8601 strings. The app's copy is
  * `frontend/.../data/LiveUpdate.kt`. Change both together.
  *
  * ```json

@@ -92,6 +92,13 @@ function Discover-TestFiles($subdir) {
 
 function Ensure-Backend {
     $startScript = Join-Path $Root 'scripts\run-backend.ps1'
+    try {
+        $health = Invoke-WebRequest -Uri 'http://localhost:3000/health' -UseBasicParsing -TimeoutSec 3
+        if ($health.StatusCode -eq 200) {
+            Info "Backend already running on :3000; using it"
+            return
+        }
+    } catch { }
     if (-not (Test-Path $startScript)) {
         Info "No scripts\run-backend.ps1; skipping backend startup."
         return

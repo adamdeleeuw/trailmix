@@ -7,7 +7,8 @@
  * {@link POLL_INTERVAL_MS}; while requests only want alerts (every transit leg is done, or there were none), only
  * the alerts feed is. With no requests for {@link DEMAND_WINDOW_MS}, polling stops until the next one.
  *
- * The app polls every 15 s, so a change in TransLink's feed reaches it within 30 + 15 s, under NFR 3's 60 s.
+ * An open live stream asks every 5 s and pushes a new update to the app, so a change in TransLink's feed reaches
+ * it within 30 + 5 s, under NFR 3's 60 s. Streams ask from memory, so they never add TransLink requests.
  *
  * TransLink allows 1,000 requests a day, so continuous polling of both feeds lasts about 4 hours a day before the
  * cap in `translink-quota.ts` stops it; after a 429 or 403, a feed isn't asked for again for {@link BACKOFF_MS}.
@@ -75,6 +76,16 @@ export class LiveFeedPoller {
     return this.deps.now();
   }
 
+  /** Runs `callback` once after `ms`, on the poller's clock, so live streams share a test's fake clock. */
+  setTimer(callback: () => Promise<void>, ms: number): unknown {
+    return this.deps.setTimer(callback, ms);
+  }
+
+  /** Cancels a timer from {@link setTimer}. */
+  clearTimer(handle: unknown): void {
+    this.deps.clearTimer(handle);
+  }
+
   /**
    * Records that a trip wants live data, and returns the feeds as they are.
    *
@@ -82,7 +93,7 @@ export class LiveFeedPoller {
    * Starts polling if it had stopped. A feed that has never been fetched is fetched first, so the first request of
    * a trip gets live data rather than waiting a whole interval.
    *
-   * @param tripId - The trip asking, so one trip polling every 15 s counts once.
+   * @param tripId - The trip asking, so one trip's stream checking every 5 s counts once.
    * @param tripUpdates - Whether the trip has a transit leg left, so it needs trip updates as well as alerts.
    * @returns The feeds the trip needs.
    */

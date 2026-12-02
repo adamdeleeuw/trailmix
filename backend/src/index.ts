@@ -12,6 +12,7 @@ async function main(): Promise<void> {
 
   const server = createApp().listen(env.port, () => {
     console.log(`Server listening on port ${env.port}`);
+    if (env.rateLimitsDisabled) console.warn('RATE_LIMITS_DISABLED: per-address and per-user request limits are off');
   });
 
   // once the server and database are closed nothing keeps the event loop alive, so node exits on its own
@@ -23,6 +24,7 @@ async function main(): Promise<void> {
           process.exitCode = FAILURE_CODE;
         });
       });
+      server.closeAllConnections(); // close() waits for open connections, and a live-update stream never finishes on its own
     });
   }
 }

@@ -1,6 +1,5 @@
 package com.example.cpen321application.ui.planning
 
-import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -376,10 +375,7 @@ class BicyclePlanningIntegrationTest {
                         timelineRows(route, planner.arriveBy).forEach { row -> TimelineItem(row) {} }
                     }
                 } else {
-                    Column {
-                        ModesMenu(planner)
-                        RoutesSheet(planner, onClose = {}, onPeekHeight = {})
-                    }
+                    RoutesSheet(planner, onClose = {}, onPeekHeight = {}) // its options row has the Modes chip
                 }
             }
         }

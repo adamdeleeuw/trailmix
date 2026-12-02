@@ -1,25 +1,29 @@
-import request from 'supertest';
 import { createApp } from '../../src/app';
 import { TranslinkQuotaModel } from '../../src/models/translink-quota.model';
 import { TripModel } from '../../src/models/trip.model';
 import { liveFeeds } from '../../src/services/live-feeds';
 import { DAILY_REQUEST_CAP, pacificDay } from '../../src/services/translink-quota';
-import { bearer, createSignedInUser } from '../helpers/auth';
+import { createSignedInUser } from '../helpers/auth';
 import { useTestDatabase, failingQuery } from '../helpers/db';
+import { FakeClock } from '../helpers/fake-clock';
 import { feedBytes } from '../helpers/gtfs-rt';
 import {
   bus99Feed, busThenWalkLegs, createLiveTrip, detourFeed, fakeTranslink, FAKE_TRANSLINK_KEY, type FakeAnswer,
 } from '../helpers/live';
+import { firstLiveUpdate, listen, openLiveStream, type TestServer } from '../helpers/live-stream';
+import { STREAM_CHECK_MS, STREAM_HEARTBEAT_CHECKS } from '../../src/controllers/trips.controller';
+import { fetchTranslinkFeed } from '../../src/services/translink-api';
 
-// Interface: GET /api/users/me/trips/:id/live, with TransLink faked by mocking fetch
+// Interface: GET /api/users/me/trips/:id/live/stream, with TransLink faked by mocking fetch
 useTestDatabase();
 
-const app = createApp();
 const DELAY = 180;
 
 let logged: string[];
+let server: TestServer;
 
-beforeEach(() => {
+beforeEach(async () => {
+  server = await listen(createApp());
   process.env.TRANSLINK_API_KEY = FAKE_TRANSLINK_KEY;
   logged = [];
   for (const level of ['log', 'warn', 'error'] as const) {
@@ -29,8 +33,9 @@ beforeEach(() => {
   }
 });
 
-afterEach(() => {
-  liveFeeds.reset();
+afterEach(async () => {
+  await server.close();
+  liveFeeds.useDeps(); // back to the real clock, and stops any polling
   jest.restoreAllMocks();
   process.env.TRANSLINK_API_KEY = '';
 });
@@ -53,10 +58,10 @@ function translink(departAt: Date, overrides: { tripUpdates?: () => FakeAnswer; 
   });
 }
 
-const getLive = (tripId: string, token: string, query = '') =>
-  request(app).get(`/api/users/me/trips/${tripId}/live${query}`).set('Authorization', bearer(token));
+// the first event of a stream, as the app's first connection gets it, or the error response
+const getLive = (tripId: string, token: string, query = '') => firstLiveUpdate(server, tripId, token, query);
 
-describe('Mocked: GET /api/users/me/trips/:id/live', () => {
+describe('Mocked: GET /api/users/me/trips/:id/live/stream, the first event', () => {
   // Mocked behavior: TransLink sends a trip updates feed with the planned 99 run 3 minutes late (by trip_id only)
   //                  and an alerts feed with a detour on the 99 and one on another route
   // Input: the active trip, on its first leg
@@ -118,11 +123,11 @@ describe('Mocked: GET /api/users/me/trips/:id/live', () => {
   });
 
   // Mocked behavior: TransLink as above
-  // Input: the same trip requested twice in a row
+  // Input: the same trip's stream opened twice in a row
   // Expected status code: 200 both times
-  // Expected behavior: the second request is answered from the poller's copy, with no new TransLink request
+  // Expected behavior: the second stream is answered from the poller's copy, with no new TransLink request
   // Expected output: the same live times
-  test('answers repeat requests from the poller without asking TransLink again', async () => {
+  test('answers a reconnect from the poller without asking TransLink again', async () => {
     const { token, departAt, tripId } = await activeBusTrip();
     const fetchSpy = translink(departAt);
 
@@ -299,5 +304,133 @@ describe('Mocked: GET /api/users/me/trips/:id/live', () => {
     expect(logged.length).toBeGreaterThan(4);
     expect(logged.some((line) => line.includes('apikey=REDACTED'))).toBe(true);
     for (const text of [...logged, ...bodies]) expect(text).not.toContain(FAKE_TRANSLINK_KEY);
+  });
+});
+
+describe('Mocked: GET /api/users/me/trips/:id/live/stream, pushing updates', () => {
+  let clock: FakeClock;
+  let delay: number;
+
+  beforeEach(() => {
+    clock = new FakeClock();
+    liveFeeds.useDeps(clock.deps(fetchTranslinkFeed)); // the poller and the stream's checks run on the fake clock
+    delay = DELAY;
+  });
+
+  /** An active 99 trip on the fake clock, TransLink answering with the current `delay`, and its stream open. */
+  async function openBusStream() {
+    const { user, token } = await createSignedInUser();
+    const departAt = new Date(clock.time + 10 * 60_000);
+    const trip = await createLiveTrip(user._id, busThenWalkLegs(departAt));
+    const seconds = () => Math.floor(clock.time / 1000);
+    const detourEnds = seconds() + 7200; // fixed, as a real alert's end is
+    const fetchSpy = fakeTranslink((kind) => kind === 'tripUpdates' ? bus99Feed(seconds(), departAt, delay) : detourFeed(seconds(), detourEnds));
+    const stream = await openLiveStream(server, trip._id.toHexString(), token);
+    await stream.waitForEvents(1);
+    return { stream, fetchSpy, tripId: trip._id };
+  }
+
+  const delayOf = (event: unknown) => (event as { legs: { delaySeconds: number | null }[] }).legs[0]?.delaySeconds;
+
+  // Mocked behavior: TransLink sends the 99 running 180 s late and a detour
+  // Input: the active trip's stream, on its first leg
+  // Expected status code: 200
+  // Expected behavior: the response is an event stream, not cached, and the first update comes at once
+  // Expected output: one data event, live, with the 180 s delay
+  test('sends the current update as soon as the stream opens', async () => {
+    const { stream } = await openBusStream();
+
+    expect(stream.status).toBe(200);
+    expect(stream.contentType).toMatch(/^text\/event-stream/);
+    expect(stream.events).toHaveLength(1);
+    expect(stream.events[0]).toMatchObject({ live: true, legs: [{ delaySeconds: DELAY }], alerts: [{ id: 'detour-99' }] });
+    stream.close();
+  });
+
+  // Mocked behavior: TransLink's 99 goes from 180 s to 300 s late after the stream opens
+  // Input: the open stream, with 35 s passing (the poller's next fetch, then the stream's next check)
+  // Expected status code: 200
+  // Expected behavior: the backend polls TransLink, and the stream pushes the change without being asked
+  // Expected output: a second event with the 300 s delay
+  test('pushes a new event when the update changes', async () => {
+    const { stream } = await openBusStream();
+    delay = 300;
+
+    await clock.advance(30_000 + STREAM_CHECK_MS);
+
+    expect(await stream.waitForEvents(2)).toBe(true);
+    expect(delayOf(stream.events[1])).toBe(300);
+    stream.close();
+  });
+
+  // Mocked behavior: TransLink keeps sending the same feeds
+  // Input: the open stream, with 60 s passing
+  // Expected status code: 200
+  // Expected behavior: every check finds the same update (only updatedAt moves, which the app doesn't show), so nothing
+  //                    is sent but the heartbeat
+  // Expected output: still one data event, and a `: ping` comment every 20 s (3)
+  test('sends nothing but heartbeats while the update is unchanged', async () => {
+    const { stream } = await openBusStream();
+
+    await clock.advance(60_000);
+    await stream.waitForEvents(2, 200); // gives any event time to arrive; none should
+
+    expect(stream.events).toHaveLength(1);
+    expect(stream.pings).toBe(60_000 / (STREAM_CHECK_MS * STREAM_HEARTBEAT_CHECKS));
+    expect(stream.ended()).toBe(false);
+    stream.close();
+  });
+
+  // Mocked behavior: TransLink as above
+  // Input: the open stream, then the app disconnects (leaving Navigation)
+  // Expected status code: 200
+  // Expected behavior: the stream's timer is cleared at once, and with no stream asking, the poller stops polling
+  //                    TransLink within its 2-minute demand window
+  // Expected output: no timers left, and no TransLink request after the window
+  test('cleans up when the app disconnects', async () => {
+    const { stream, fetchSpy } = await openBusStream();
+    expect(clock.pending).toBe(2); // the poller's and the stream's
+
+    stream.close();
+    const deadline = Date.now() + 5000;
+    while (clock.pending > 1 && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(clock.pending).toBe(1); // only the poller's
+
+    await clock.advance(3 * 60_000);
+    const fetches = fetchSpy.mock.calls.length;
+    await clock.advance(5 * 60_000);
+    expect(fetchSpy.mock.calls.length).toBe(fetches);
+    expect(clock.pending).toBe(0);
+  });
+
+  // Mocked behavior: TransLink as above; the trip is completed on another device while the stream is open
+  // Input: the open stream, with 20 s passing (the next heartbeat)
+  // Expected status code: 200
+  // Expected behavior: the heartbeat's check finds the trip isn't active and ends the stream
+  // Expected output: the stream ends, with no more events
+  test('ends the stream when the trip stops being active', async () => {
+    const { stream, tripId } = await openBusStream();
+    await TripModel.updateOne({ _id: tripId }, { $set: { status: 'COMPLETED', actualEnd: new Date() } });
+
+    await clock.advance(STREAM_CHECK_MS * STREAM_HEARTBEAT_CHECKS);
+
+    expect(await stream.waitForEnd()).toBe(true);
+    expect(stream.events).toHaveLength(1);
+  });
+
+  // Mocked behavior: loading the trip fails at the next heartbeat
+  // Input: the open stream, with 20 s passing
+  // Expected status code: 200
+  // Expected behavior: the error is logged by name only and the stream ends, so the app reconnects
+  // Expected output: the stream ends
+  test('ends the stream when a check fails', async () => {
+    const { stream } = await openBusStream();
+    jest.spyOn(TripModel, 'findOne').mockReturnValue(failingQuery());
+
+    await clock.advance(STREAM_CHECK_MS * STREAM_HEARTBEAT_CHECKS);
+
+    expect(await stream.waitForEnd()).toBe(true);
+    expect(logged.join('\n')).toContain('Live update stream failed: Error');
+    expect(logged.join('\n')).not.toContain('Simulated');
   });
 });

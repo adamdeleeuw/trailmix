@@ -19,6 +19,10 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
@@ -50,6 +54,12 @@ enum class Tab(val route: String, val label: String, @DrawableRes val iconRes: I
 private const val TAB_FADE_MS = 160
 
 /**
+ * How far above the tab bar the main snackbar shows. A screen with buttons along the bottom (Trip Preview) sets it to
+ * its bottom panel's height, so "Saved to History" doesn't cover **Start**, and puts it back to 0 when it closes.
+ */
+val LocalSnackbarLift = compositionLocalOf<MutableState<Dp>?> { null }
+
+/**
  * The signed-in app: the Map, History, and Profile tabs with the nav bar below them.
  *
  * Map is the start, so Back there exits the app, and Back on another tab returns to
@@ -66,26 +76,29 @@ fun MainScreen(
 ) {
     val navController = rememberNavController()
     val currentRoute = navController.currentBackStackEntryAsState().value?.destination?.route
+    val snackbarLift = remember { mutableStateOf(0.dp) }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
-        snackbarHost = { SnackbarHost(snackbar) },
+        snackbarHost = { SnackbarHost(snackbar, Modifier.padding(bottom = snackbarLift.value)) },
         bottomBar = {
             val tab = Tab.entries.firstOrNull { it.route == currentRoute }
             if (tab != null) TabBar(tab) { navController.openTab(it) }
         },
     ) { padding ->
-        NavHost(
-            navController,
-            startDestination = MainRoutes.MAP,
-            enterTransition = { fadeIn(tween(TAB_FADE_MS)) },
-            exitTransition = { fadeOut(tween(TAB_FADE_MS)) },
-            modifier = Modifier.padding(padding).consumeWindowInsets(padding), // so screens don't pad the bars twice
-        ) {
-            composable(MainRoutes.MAP) { map() }
-            composable(MainRoutes.HISTORY) { history { navController.openTab(Tab.MAP) } }
-            composable(MainRoutes.PROFILE) { profile { navController.navigate(MainRoutes.EDIT_PROFILE) } }
-            composable(MainRoutes.EDIT_PROFILE) { editProfile { navController.popBackStack() } }
+        CompositionLocalProvider(LocalSnackbarLift provides snackbarLift) {
+            NavHost(
+                navController,
+                startDestination = MainRoutes.MAP,
+                enterTransition = { fadeIn(tween(TAB_FADE_MS)) },
+                exitTransition = { fadeOut(tween(TAB_FADE_MS)) },
+                modifier = Modifier.padding(padding).consumeWindowInsets(padding), // so screens don't pad the bars twice
+            ) {
+                composable(MainRoutes.MAP) { map() }
+                composable(MainRoutes.HISTORY) { history { navController.openTab(Tab.MAP) } }
+                composable(MainRoutes.PROFILE) { profile { navController.navigate(MainRoutes.EDIT_PROFILE) } }
+                composable(MainRoutes.EDIT_PROFILE) { editProfile { navController.popBackStack() } }
+            }
         }
     }
 }

@@ -9,9 +9,9 @@ import { fakeGoogleRoutes, TRANSIT_PLAN } from '../helpers/google';
 
 useTestDatabase();
 
-// Wednesday 2026-11-18 at noon in B.C., which has been a fixed UTC-7 since 2026 (see bc-time.ts)
-const NOON_BC = '2026-11-18T19:00:00Z';
-const NEXT_MIDNIGHT_BC = Date.parse('2026-11-19T07:00:00Z');
+// Wednesday 2037-11-18 at noon in B.C., which has been a fixed UTC-7 since 2026 (see bc-time.ts)
+const NOON_BC = '2037-11-18T19:00:00Z';
+const NEXT_MIDNIGHT_BC = Date.parse('2037-11-19T07:00:00Z');
 const MINUTE_MS = 60 * 1000;
 const DAY_MS = 24 * 60 * MINUTE_MS;
 
@@ -188,7 +188,7 @@ describe('Mocked: POST /api/routes/plan limits', () => {
     expect(response.status).toBe(503);
     expect(response.body.code).toBe('PLAN_LIMIT_REACHED');
     // December 1st at midnight in B.C.
-    expect(Number(response.headers['retry-after'])).toBe(secondsUntil(Date.parse('2026-12-01T07:00:00Z')));
+    expect(Number(response.headers['retry-after'])).toBe(secondsUntil(Date.parse('2037-12-01T07:00:00Z')));
   });
 
   // Mocked behavior: Google answers every call; the daily cap is lowered to 3 in the environment

@@ -1,11 +1,12 @@
 package com.example.cpen321application.data
 
+import java.io.BufferedReader
 import java.time.Instant
 import org.json.JSONArray
 import org.json.JSONObject
 
 /*
- * The live update message Navigation polls for (#87), as agreed in #85. This file is the app's only copy of it: the
+ * The live update message the backend pushes to Navigation (#87), as agreed in #85. This file is the app's only copy of it: the
  * classes and the JSON parsing are both here. The backend's is `backend/src/models/live-update.model.ts`. Change
  * both together.
  *
@@ -71,16 +72,40 @@ data class LiveUpdate(
     }
 }
 
-/** The backend's live update endpoint. Fails the same way as [ProfileApi]. */
+/** The backend's live update stream. Fails the same way as [ProfileApi]. */
 interface LiveUpdateApi {
     /**
-     * Fetches the live update for the user's active trip [tripId], from leg [fromLeg] on.
-     * Throws a 409 [HttpException] when the trip is no longer active, and a 404 when it's gone.
+     * Opens the live update stream of the user's active trip [tripId], from leg [fromLeg] on, and calls [onUpdate]
+     * with the first update and each one the backend pushes after it. Returns when the backend ends the stream, and
+     * closes it when cancelled. Throws [UnauthorizedException] on a 401, a 409 [HttpException] when the trip is no
+     * longer active, a 404 when it's gone, and [java.io.IOException] when the connection drops.
      */
-    suspend fun getLiveUpdate(sessionToken: String, tripId: String, fromLeg: Int): LiveUpdate
+    suspend fun streamLiveUpdates(sessionToken: String, tripId: String, fromLeg: Int, onUpdate: (LiveUpdate) -> Unit)
 }
 
-/** Parses the body of `GET /api/users/me/trips/:id/live`. */
+/**
+ * Reads a Server-Sent Events stream line by line, calling [onData] with each event's data until the stream ends.
+ *
+ * An event is its `data:` lines (joined with newlines) up to a blank line. Comments (`: ping`, the backend's
+ * heartbeat) and the other fields (`event:`, `id:`, `retry:`) are skipped. An event cut off by the end of the
+ * stream is dropped, as the SSE standard says.
+ */
+fun readSseData(reader: BufferedReader, onData: (String) -> Unit) {
+    val data = mutableListOf<String>()
+    while (true) {
+        val line = reader.readLine() ?: return
+        when {
+            line.isEmpty() -> {
+                if (data.isNotEmpty()) onData(data.joinToString("\n"))
+                data.clear()
+            }
+            line == "data" -> data.add("")
+            line.startsWith("data:") -> data.add(line.removePrefix("data:").removePrefix(" "))
+        }
+    }
+}
+
+/** Parses one event of `GET /api/users/me/trips/:id/live/stream`. */
 internal fun JSONObject.toLiveUpdate(): LiveUpdate {
     val legs = getJSONArray("legs")
     val alerts = getJSONArray("alerts")

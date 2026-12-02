@@ -1,5 +1,6 @@
 import type { NextFunction, Request, Response } from 'express';
 import type { AuthLocals } from './require-session.middleware';
+import { env } from '../config/env';
 import { nextBcMidnight } from '../services/bc-time';
 
 const TOO_MANY_REQUESTS = 429;
@@ -75,6 +76,7 @@ function tooManyRequests(res: Response, retryAfterSeconds: number): void {
 
 // counts the request against each named limit for [key], and sends 429 at the first one that is full
 function isLimited(req: Request, res: Response, names: (keyof Limiters)[], key: string): boolean {
+  if (env.rateLimitsDisabled) return false; // local e2e runs only, see env.ts
   for (const name of names) {
     const retryAfter = limiter(req, name).take(key);
     if (retryAfter !== undefined) {

@@ -39,6 +39,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -67,6 +68,7 @@ import com.example.cpen321application.data.PlanLeg
 import com.example.cpen321application.data.RouteLabel
 import com.example.cpen321application.data.RouteOption
 import com.example.cpen321application.data.TripMode
+import com.example.cpen321application.ui.main.LocalSnackbarLift
 import com.example.cpen321application.ui.main.TripHistoryViewModel
 import com.example.cpen321application.ui.map.MapStatusBarScrim
 import com.example.cpen321application.ui.map.rememberDestinationMarkerIcon
@@ -142,9 +144,14 @@ fun RoutePreview(
     val camera = rememberCameraPositionState { position = CameraPosition.fromLatLngZoom(VANCOUVER, 12f) }
     val scope = rememberCoroutineScope()
     var bottomPx by remember { mutableIntStateOf(0) }
+    val bottom = with(LocalDensity.current) { bottomPx.toDp() }
+    // trip messages show above the panel, so they don't cover Start and Save for later
+    val snackbarLift = LocalSnackbarLift.current
+    LaunchedEffect(snackbarLift, bottom) { snackbarLift?.value = bottom }
+    DisposableEffect(snackbarLift) { onDispose { snackbarLift?.value = 0.dp } }
 
     Box(modifier.fillMaxSize()) {
-        PreviewMap(route, camera, bottom = with(LocalDensity.current) { bottomPx.toDp() }, endLocation = endLocation)
+        PreviewMap(route, camera, bottom, endLocation = endLocation)
         MapStatusBarScrim(Modifier.align(Alignment.TopCenter))
         Surface(
             onClick = onBack,

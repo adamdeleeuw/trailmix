@@ -64,7 +64,18 @@ function Run-InterfaceTests($label, $title, $coverageDir, [string[]]$testPaths) 
     npm test -- @testPaths --coverage "--coverageDirectory=$coverageDir" "--maxWorkers=$JestMaxWorkers"
     if ($LASTEXITCODE -ne 0) { Die "$label interface tests failed." }
     Set-HtmlReportTitle $title $coverageDir
+    Show-CoverageTable $title $coverageDir
     Write-Host ""
+}
+
+# Prints the run's per-file coverage table (written by jest.config.js) under its
+# own heading, away from the test output, so it can be screenshotted.
+function Show-CoverageTable($title, $coverageDir) {
+    $table = Join-Path $coverageDir 'coverage-table.txt'
+    if (-not (Test-Path $table)) { Warn "No coverage table at $table."; return }
+    Write-Host ""
+    Info "${title}: coverage by file ($table)"
+    Get-Content $table | Write-Host
 }
 
 # ---------------------------------------------------------------------------

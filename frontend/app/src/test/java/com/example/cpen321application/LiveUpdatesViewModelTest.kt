@@ -6,16 +6,21 @@ import com.example.cpen321application.data.LiveUpdate
 import com.example.cpen321application.data.LiveUpdateApi
 import com.example.cpen321application.data.SessionStore
 import com.example.cpen321application.data.UnauthorizedException
-import com.example.cpen321application.ui.navigation.LIVE_POLL_MS
+import com.example.cpen321application.ui.navigation.LIVE_RECONNECT_MAX_MS
+import com.example.cpen321application.ui.navigation.LIVE_RECONNECT_MIN_MS
 import com.example.cpen321application.ui.navigation.LiveUpdatesViewModel
 import java.io.IOException
 import java.net.HttpURLConnection.HTTP_CONFLICT
 import java.net.HttpURLConnection.HTTP_INTERNAL_ERROR
 import java.net.HttpURLConnection.HTTP_NOT_FOUND
 import java.time.Instant
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -26,17 +31,52 @@ import org.junit.Test
 
 private val DETOUR = LiveAlert("detour", "99 detour", null, "DETOUR", listOf(0), activeUntil = null)
 private val LIVE = LiveUpdate(live = true, updatedAt = Instant.parse("2026-11-18T17:00:00Z"), legs = emptyList(), alerts = listOf(DETOUR))
+private val LATER = LIVE.copy(updatedAt = Instant.parse("2026-11-18T17:01:00Z"), alerts = emptyList())
 
-/** A backend that answers each live update request with the next of [answers], then repeats the last one. */
-private class FakeLiveApi(vararg answers: Any) : LiveUpdateApi {
-    private val answers = answers.toMutableList()
-    val calls = mutableListOf<Pair<String, Int>>()
+/** One step of a fake stream connection. */
+private sealed interface Step
 
-    override suspend fun getLiveUpdate(sessionToken: String, tripId: String, fromLeg: Int): LiveUpdate {
+/** The backend pushes [update]. */
+private data class Push(val update: LiveUpdate) : Step
+
+/** Nothing arrives for [ms]. */
+private data class Wait(val ms: Long) : Step
+
+/** The connection fails, or is refused, with [error]. */
+private data class Fail(val error: IOException) : Step
+
+/** The connection stays open until the caller cancels it. */
+private data object Hang : Step
+
+/**
+ * A backend whose stream connections each play the next of [connections]; the last one repeats. A connection whose
+ * steps run out ends normally, as when the backend closes the stream.
+ */
+private class FakeStreamApi(vararg connections: List<Step>) : LiveUpdateApi {
+    private val connections = connections.toMutableList()
+    val calls = mutableListOf<Pair<String, Int>>() // (tripId, fromLeg) of each connection
+    val openedAt = mutableListOf<Long>() // virtual time of each connection
+    var cancelled = 0 // connections closed by the caller
+
+    var clock: () -> Long = { 0L }
+
+    override suspend fun streamLiveUpdates(sessionToken: String, tripId: String, fromLeg: Int, onUpdate: (LiveUpdate) -> Unit) {
         calls.add(tripId to fromLeg)
-        val answer = if (answers.size > 1) answers.removeAt(0) else answers.first()
-        if (answer is IOException) throw answer
-        return answer as LiveUpdate
+        openedAt.add(clock())
+        val steps = if (connections.size > 1) connections.removeAt(0) else connections.first()
+        try {
+            for (step in steps) {
+                when (step) {
+                    is Push -> onUpdate(step.update)
+                    is Wait -> delay(step.ms)
+                    is Fail -> throw step.error
+                    Hang -> awaitCancellation()
+                }
+            }
+        } catch (e: CancellationException) {
+            cancelled += 1
+            throw e
+        }
     }
 }
 
@@ -51,67 +91,70 @@ private class LiveTokenStore(private val token: String? = "token") : SessionStor
 @OptIn(ExperimentalCoroutinesApi::class)
 class LiveUpdatesViewModelTest {
     @Test
-    fun pollsAtOnceThenEvery15Seconds() = runTest {
-        val api = FakeLiveApi(LIVE)
+    fun showsEachPushedUpdateOverOneConnection() = runTest {
+        val api = FakeStreamApi(listOf(Push(LIVE), Wait(60_000), Push(LATER), Hang))
         val viewModel = LiveUpdatesViewModel(api, LiveTokenStore())
 
-        val job = launch { viewModel.poll("trip", 1) {} }
+        val job = launch { viewModel.stream("trip", 1) {} }
         runCurrent()
         assertEquals(listOf("trip" to 1), api.calls)
         assertEquals(LIVE, viewModel.update)
 
-        advanceTimeBy(LIVE_POLL_MS - 1)
+        advanceTimeBy(60_000)
         runCurrent()
-        assertEquals(1, api.calls.size) // not before 15 s
-        advanceTimeBy(1)
+        assertEquals(LATER, viewModel.update)
+        advanceTimeBy(10 * 60_000)
         runCurrent()
-        assertEquals(2, api.calls.size)
-        advanceTimeBy(LIVE_POLL_MS * 2)
-        runCurrent()
-        assertEquals(4, api.calls.size)
+        assertEquals(1, api.calls.size) // the app never asks again: the backend pushes
         job.cancel()
     }
 
     @Test
-    fun stopsWhenCancelled() = runTest {
-        val api = FakeLiveApi(LIVE)
+    fun cancellingClosesTheStream() = runTest {
+        val api = FakeStreamApi(listOf(Push(LIVE), Hang))
         val viewModel = LiveUpdatesViewModel(api, LiveTokenStore())
 
-        val job = launch { viewModel.poll("trip", 0) {} }
+        val job = launch { viewModel.stream("trip", 0) {} }
         runCurrent()
         job.cancel()
-        advanceTimeBy(LIVE_POLL_MS * 10)
+        advanceTimeBy(LIVE_RECONNECT_MAX_MS * 10)
         runCurrent()
 
+        assertEquals(1, api.cancelled)
         assertEquals(1, api.calls.size)
-        assertEquals(LIVE, viewModel.update) // the last answer stays for when Navigation comes back
+        assertEquals(LIVE, viewModel.update) // the last update stays for when Navigation comes back
     }
 
     @Test
-    fun aFailedRequestShowsScheduledTimesButKeepsTheAlerts() = runTest {
-        val api = FakeLiveApi(LIVE.copy(legs = listOf()), IOException("offline"), HttpException(HTTP_INTERNAL_ERROR), LIVE)
+    fun aDroppedStreamShowsScheduledTimesButKeepsTheAlerts() = runTest {
+        val api = FakeStreamApi(
+            listOf(Push(LIVE.copy(legs = listOf())), Wait(5_000), Fail(IOException("connection reset"))),
+            listOf(Fail(HttpException(HTTP_INTERNAL_ERROR))),
+            listOf(Push(LIVE), Hang),
+        )
         val viewModel = LiveUpdatesViewModel(api, LiveTokenStore())
 
-        val job = launch { viewModel.poll("trip", 0) {} }
+        val job = launch { viewModel.stream("trip", 0) {} }
         runCurrent()
-        advanceTimeBy(LIVE_POLL_MS)
+        advanceTimeBy(5_000)
         runCurrent()
         assertEquals(LIVE.copy(live = false, updatedAt = null), viewModel.update)
 
-        advanceTimeBy(LIVE_POLL_MS)
+        advanceTimeBy(LIVE_RECONNECT_MIN_MS)
         runCurrent()
-        assertFalse(viewModel.update?.live ?: true) // a server error is the same, and polling carries on
-        advanceTimeBy(LIVE_POLL_MS)
+        assertEquals(2, api.calls.size)
+        assertFalse(viewModel.update?.live ?: true) // a server error is the same, and it reconnects again
+        advanceTimeBy(LIVE_RECONNECT_MIN_MS * 2)
         runCurrent()
         assertEquals(LIVE, viewModel.update)
         job.cancel()
     }
 
     @Test
-    fun aFailedFirstRequestShowsScheduledTimes() = runTest {
-        val viewModel = LiveUpdatesViewModel(FakeLiveApi(IOException("offline")), LiveTokenStore())
+    fun aFailedFirstConnectionShowsScheduledTimes() = runTest {
+        val viewModel = LiveUpdatesViewModel(FakeStreamApi(listOf(Fail(IOException("offline")))), LiveTokenStore())
 
-        val job = launch { viewModel.poll("trip", 0) {} }
+        val job = launch { viewModel.stream("trip", 0) {} }
         runCurrent()
 
         assertEquals(LiveUpdate.NOT_LIVE, viewModel.update)
@@ -119,26 +162,73 @@ class LiveUpdatesViewModelTest {
     }
 
     @Test
+    fun reconnectsWithABackoffThatDoublesUpTo30Seconds() = runTest {
+        val api = FakeStreamApi(listOf(Fail(IOException("offline"))))
+        api.clock = { currentTime }
+        val viewModel = LiveUpdatesViewModel(api, LiveTokenStore())
+
+        val job = launch { viewModel.stream("trip", 0) {} }
+        advanceTimeBy(3 * 60_000)
+        runCurrent()
+        job.cancel()
+
+        val waits = api.openedAt.zipWithNext { a, b -> b - a }
+        assertEquals(listOf(1_000L, 2_000L, 4_000L, 8_000L, 16_000L, 30_000L, 30_000L), waits.take(7))
+        assertTrue(waits.all { it <= LIVE_RECONNECT_MAX_MS })
+    }
+
+    @Test
+    fun anUpdateResetsTheBackoff() = runTest {
+        val api = FakeStreamApi(
+            listOf(Fail(IOException("offline"))),
+            listOf(Fail(IOException("offline"))),
+            listOf(Push(LIVE), Fail(IOException("dropped"))),
+            listOf(Push(LIVE), Hang),
+        )
+        api.clock = { currentTime }
+        val viewModel = LiveUpdatesViewModel(api, LiveTokenStore())
+
+        val job = launch { viewModel.stream("trip", 0) {} }
+        advanceTimeBy(60_000)
+        runCurrent()
+        job.cancel()
+
+        // 1 s, then 2 s, then back to 1 s after the third connection got an update
+        assertEquals(listOf(0L, 1_000L, 3_000L, 4_000L), api.openedAt)
+    }
+
+    @Test
+    fun anEndedStreamReconnectsAndStopsWhenTheTripIsOver() = runTest {
+        val api = FakeStreamApi(listOf(Push(LIVE)), listOf(Fail(HttpException(HTTP_CONFLICT))))
+        val viewModel = LiveUpdatesViewModel(api, LiveTokenStore())
+
+        viewModel.stream("trip", 0) {} // returns instead of reconnecting forever
+
+        assertEquals(2, api.calls.size)
+        assertNull(viewModel.update)
+    }
+
+    @Test
     fun anInvalidSessionSignsOutAndStops() = runTest {
         for (viewModel in listOf(
-            LiveUpdatesViewModel(FakeLiveApi(UnauthorizedException()), LiveTokenStore()),
-            LiveUpdatesViewModel(FakeLiveApi(LIVE), LiveTokenStore(token = null)),
+            LiveUpdatesViewModel(FakeStreamApi(listOf(Fail(UnauthorizedException()))), LiveTokenStore()),
+            LiveUpdatesViewModel(FakeStreamApi(listOf(Push(LIVE), Hang)), LiveTokenStore(token = null)),
         )) {
             var signedOut = false
 
-            viewModel.poll("trip", 0) { signedOut = true } // returns instead of looping
+            viewModel.stream("trip", 0) { signedOut = true } // returns instead of reconnecting
 
             assertTrue(signedOut)
         }
     }
 
     @Test
-    fun aTripThatEndedElsewhereStopsPolling() = runTest {
+    fun aTripThatEndedElsewhereStopsTheStream() = runTest {
         for (code in listOf(HTTP_CONFLICT, HTTP_NOT_FOUND)) {
-            val api = FakeLiveApi(HttpException(code))
+            val api = FakeStreamApi(listOf(Fail(HttpException(code))))
             val viewModel = LiveUpdatesViewModel(api, LiveTokenStore())
 
-            viewModel.poll("trip", 0) {} // returns instead of looping
+            viewModel.stream("trip", 0) {} // returns instead of reconnecting
 
             assertNull(viewModel.update)
             assertEquals(1, api.calls.size)
@@ -148,23 +238,24 @@ class LiveUpdatesViewModelTest {
     @Test
     fun aNewLegKeepsTheUpdateButAnotherTripStartsEmpty() = runTest {
         lateinit var viewModel: LiveUpdatesViewModel
-        val shownAtRequest = mutableListOf<Pair<String, LiveUpdate?>>()
+        val shownAtConnect = mutableListOf<Pair<String, LiveUpdate?>>()
         val api = object : LiveUpdateApi {
-            override suspend fun getLiveUpdate(sessionToken: String, tripId: String, fromLeg: Int): LiveUpdate {
-                shownAtRequest.add("$tripId/$fromLeg" to viewModel.update)
-                return LIVE
+            override suspend fun streamLiveUpdates(sessionToken: String, tripId: String, fromLeg: Int, onUpdate: (LiveUpdate) -> Unit) {
+                shownAtConnect.add("$tripId/$fromLeg" to viewModel.update)
+                onUpdate(LIVE)
+                awaitCancellation()
             }
         }
         viewModel = LiveUpdatesViewModel(api, LiveTokenStore())
 
         for ((trip, leg) in listOf("first" to 0, "first" to 1, "second" to 0)) {
-            val job = launch { viewModel.poll(trip, leg) {} } // Navigation restarts polling on each new leg
+            val job = launch { viewModel.stream(trip, leg) {} } // Navigation reopens the stream on each new leg
             runCurrent()
             job.cancel()
         }
 
-        // a new leg of the same trip keeps showing the last update while it asks; another trip's never shows
-        assertEquals(listOf("first/0" to null, "first/1" to LIVE, "second/0" to null), shownAtRequest)
+        // a new leg of the same trip keeps showing the last update while it connects; another trip's never shows
+        assertEquals(listOf("first/0" to null, "first/1" to LIVE, "second/0" to null), shownAtConnect)
         viewModel.reset()
         assertNull(viewModel.update)
     }

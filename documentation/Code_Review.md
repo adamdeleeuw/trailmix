@@ -10,6 +10,8 @@
 | 2026-11-04        | 2.1, 2.2, 2.3, 2.4 | Updated the commit Codacy ran on and the Codacy screenshots for CP2, after the Planner (#72), Planning and Trip Preview (#73) and trip lifecycle (#74) merged. Grouped the justifications by code pattern, added the new false positives with citations, and removed the `routes.chained` justifications, since that endpoint and its tests were deleted |
 | 2026-11-04        | 2.1, 2.4 | Fixed the 43 issues that couldn't be justified (#82), and updated the commit Codacy ran on and the line links that moved |
 | 2026-11-18        | 3, 3.1, 3.2 | Filled in the CP3 peer review: the review we performed of ExploreUBC (scores, major fault and screenshots) and the review ExploreUBC gave us (scores and the rate-limiting fault), and removed the note that the section would be filled in later |
+| 2026-11-30        | 2.1 | CP3 TA feedback: removed the claim that later commits only change documentation, which is false |
+| 2026-11-30        | 3.3 | Filled in the actions we took on the rate-limiting fault ExploreUBC reported (#89) |
 
 ---
 
@@ -19,7 +21,7 @@
 
 `4af7b0632009b09bca8502b04ef34cc77fee5e7a`
 
-This is the last commit on `main` that changes code, the same one the tests run on (see `Testing.md` 2.1.2). Later commits only change documentation, so Codacy reports the same issues on them.
+This is the last commit on `main` that changes code, the same one the tests run on (see `Testing.md` 2.1.2).
 
 ### 2.2. Unfixed Issues per Codacy Category
 
@@ -157,9 +159,10 @@ Every issue left open in 2.2 and 2.3 is listed below, grouped by code pattern. E
 
 | **Finding** | **Action Taken** | **Commit / Location in Git** |
 | ----------- | ---------------- | ---------------------------- |
-| ...         | ...              | [`src/...`](#)               |
-| ...         | ...              | ...                          |
+| No rate limiting: one user or address can send unbounded requests | Fixed-window limits in Express on every `/api` route answer `429` with `Retry-After`: 300 requests a minute per client address, and 60 signed-in requests a minute per user | `e809bd2` (PR #96, issue #89), [`backend/src/middleware/rate-limit.middleware.ts`](../backend/src/middleware/rate-limit.middleware.ts), [`backend/src/app.ts`](../backend/src/app.ts), [`backend/src/middleware/require-session.middleware.ts`](../backend/src/middleware/require-session.middleware.ts) |
+| Strict limits on `/api/auth/google` and `/api/routes/plan` | 10 sign-ins a minute and 30 plans an hour per address, and 10 plans a minute and 20 a day per user | `e809bd2` (PR #96), [`backend/src/app.ts`](../backend/src/app.ts), [`backend/src/routes/planner.route.ts`](../backend/src/routes/planner.route.ts) |
+| Plans can use up the shared Google quota and run up charges | All users together are capped at 60 plans a day and 900 a month, counted in MongoDB before any Google call, with `503 PLAN_LIMIT_REACHED` past a cap; at most 20 Google Routes calls run at once, and a call is retried only after a timeout, a network error or a 5xx | `e809bd2` (PR #96), [`backend/src/services/plan-quota.service.ts`](../backend/src/services/plan-quota.service.ts), [`backend/src/services/planner.google.service.ts`](../backend/src/services/planner.google.service.ts) |
+| Users get no clear answer when refused | The app shows why planning is unavailable: too many requests (`429`), the daily plan limit, or the server busy (`503`) | `1c570dc` (PR #97, issue #89), [`frontend/app/src/main/java/com/example/cpen321application/data/BackendApi.kt`](../frontend/app/src/main/java/com/example/cpen321application/data/BackendApi.kt) (`busyMessage`) |
+| No automated tests that a burst is rejected | API tests of every limit, including the review's burst of 100 concurrent `GET /api/users/me` requests from one user (now exactly 60 succeed), tests of the plan limits and caps, and a load test of 200 plans from 50 users with no `500`s | `e809bd2` (PR #96), [`backend/tests/no-mock/rate-limits.test.ts#L42`](../backend/tests/no-mock/rate-limits.test.ts#L42), [`backend/tests/mock/routes.plan-limits.test.ts#L65`](../backend/tests/mock/routes.plan-limits.test.ts#L65), [`backend/tests/nfr/planner.load.test.ts#L36`](../backend/tests/nfr/planner.load.test.ts#L36) |
 
-- **Findings not acted on.** For each finding you decided not to address, give the reason:
-  1. **Finding:** ...
-     - **Justification:** ...
+- **Findings not acted on.** None: we acted on the one fault reported.
