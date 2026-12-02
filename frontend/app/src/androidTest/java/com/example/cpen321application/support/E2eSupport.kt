@@ -133,7 +133,7 @@ class E2eApp(private val rule: ComposeTestRule) {
      * providers, as a phone moving there would. The app reads `LocationManager`, so its listeners get these fixes.
      * Consecutive fixes must be more than 5 m apart, the smallest move the app asks to hear about.
      */
-    @Suppress("DEPRECATION") // the boolean addTestProvider is the one available on API 30
+    @Suppress("DEPRECATION") // Criteria is deprecated in API 34, but its replacement needs API 31 and tests run on 30
     fun sendMockLocations(vararg fixes: LatLng) {
         if (!mocking) {
             shell("appops set ${context.packageName} android:mock_location allow")

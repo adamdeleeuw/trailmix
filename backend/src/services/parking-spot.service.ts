@@ -71,10 +71,12 @@ export async function saveParkingSpot(userId: Types.ObjectId, newSpot: NewParkin
     // accounts made before parking spots existed have no array yet, which counts as empty
     $expr: { $lt: [{ $size: { $ifNull: ['$parkingSpots', []] } }, MAX_PARKING_SPOTS] },
     // spots saved before encryption hold the plain place ID until the migration seals them
-    ...(newSpot.placeId === null ? {} : {
-      'parkingSpots.placeIdHash': { $ne: lookupHash(newSpot.placeId) },
-      'parkingSpots.placeId': { $ne: newSpot.placeId },
-    }),
+    ...(newSpot.placeId === null
+      ? {}
+      : {
+          'parkingSpots.placeIdHash': { $ne: lookupHash(newSpot.placeId) },
+          'parkingSpots.placeId': { $ne: newSpot.placeId },
+        }),
   };
   const user = await storedUsers().findOneAndUpdate(
     filter,

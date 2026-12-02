@@ -205,10 +205,12 @@ function mockBikeTransitGoogle(
       const seconds = mode === 'BICYCLE' ? bikeSeconds : transitSeconds;
       const elements = matrixOf(origins, destinations, seconds) as { originIndex: number; destinationIndex: number }[];
       // bike elements carry the same distances as the detailed bike routes, since screening checks them too
-      return Promise.resolve(googleSays(mode !== 'BICYCLE' ? elements : elements.map((element) => ({
-        ...element,
-        distanceMeters: bicycleDistanceMeters(origins[element.originIndex] ?? 0, destinations[element.destinationIndex] ?? 0),
-      }))));
+      return Promise.resolve(googleSays(mode !== 'BICYCLE'
+        ? elements
+        : elements.map((element) => ({
+            ...element,
+            distanceMeters: bicycleDistanceMeters(origins[element.originIndex] ?? 0, destinations[element.destinationIndex] ?? 0),
+          }))));
     }
     const from = body.origin?.location?.latLng?.latitude ?? 0;
     const to = body.destination?.location?.latLng?.latitude ?? 0;
@@ -1486,9 +1488,11 @@ function fakeGoogleAt(
     if (body.origins !== undefined) {
       const elements = body.origins.flatMap((origin, originIndex) => (body.destinations ?? []).flatMap((destination, destinationIndex) => {
         const answer = matrix(body.travelMode, at(origin.waypoint), at(destination.waypoint));
-        return answer === null ? [] : [{
-          originIndex, destinationIndex, duration: `${answer.seconds}s`, distanceMeters: answer.meters, condition: 'ROUTE_EXISTS',
-        }];
+        return answer === null
+          ? []
+          : [{
+              originIndex, destinationIndex, duration: `${answer.seconds}s`, distanceMeters: answer.meters, condition: 'ROUTE_EXISTS',
+            }];
       }));
       return Promise.resolve(googleSays(elements));
     }
