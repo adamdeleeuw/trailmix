@@ -411,29 +411,31 @@ private fun TripHistoryRow(trip: Trip, viewModel: TripHistoryViewModel, onOpen: 
                 )
                 Detail(modeStrip(trip))
                 trip.route?.transferPoints?.firstOrNull()?.let { Detail("Park at ${it.label}") }
-                trip.cancellationProgress?.let { progress ->
-                    Detail("Estimated current leg: ${progress.currentLegIndex + 1} of ${trip.legs.size}")
-                    Detail(completedLegsText(trip))
-                    progress.endLocation?.let {
-                        Detail(String.format(Locale.US, "Last known location: %.5f, %.5f", it.latitude, it.longitude))
-                    } ?: Detail("Last known location unavailable")
-                }
             }
             Column(
                 horizontalAlignment = Alignment.End,
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
+                val cancelled = remember(trip) { cancelledTripSummary(trip) }
+                val plannedPrefix = if (trip.cancellationProgress != null && cancelled == null) "Planned " else ""
                 Text(
-                    (if (trip.cancellationProgress != null) "Planned " else "") + formatCents(trip.totalCostCents),
+                    cancelled?.let { "Est. ${formatCents(it.costCents)}" } ?: (plannedPrefix + formatCents(trip.totalCostCents)),
                     style = MaterialTheme.typography.titleMedium.tabular(),
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 Text(
-                    (if (trip.cancellationProgress != null) "Planned " else "") + formatDuration(trip.totalDurationSeconds.toLong()),
+                    cancelled?.let { formatDuration(it.durationSeconds) } ?: (plannedPrefix + formatDuration(trip.totalDurationSeconds.toLong())),
                     style = MaterialTheme.typography.bodySmall.tabular(),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                cancelled?.let {
+                    Text(
+                        "Est. ${formatKm(it.distanceMeters)}",
+                        style = MaterialTheme.typography.bodySmall.tabular(),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 StatusChip(trip.status)
             }
         }
@@ -461,12 +463,6 @@ private fun TripActions(trip: Trip, viewModel: TripHistoryViewModel, onUnauthori
 
 /** The modes a trip takes in order, like "Driving → Walking → Transit". */
 internal fun modeStrip(trip: Trip): String = trip.legs.joinToString(" \u2192 ") { it.mode.toModeLabel() }
-
-internal fun completedLegsText(trip: Trip): String {
-    val completed = trip.legs.take(trip.cancellationProgress?.currentLegIndex ?: 0)
-    val modes = completed.mapIndexed { index, leg -> "${index + 1}. ${leg.mode.toModeLabel()}" }
-    return "Estimated completed legs: ${modes.joinToString(", ").ifEmpty { "None" }}"
-}
 
 // Semantic status pill: soft pine for Completed, cobalt for Planned, amber for Active, warm stone for Cancelled
 @Composable
