@@ -67,56 +67,62 @@ fun MapSearchBar(
             shadowElevation = 4.dp,
             border = BorderStroke(Dp.Hairline, MaterialTheme.colorScheme.outlineVariant),
         ) {
-            TextField(
-                value = search.query,
-                onValueChange = search::changeQuery,
-                modifier = Modifier.fillMaxWidth(),
-                placeholder = {
-                    Text(
-                        "Search for a place",
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                },
-                leadingIcon = {
-                    Icon(
-                        Icons.Filled.Search,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(20.dp),
-                    )
-                },
-                trailingIcon = {
-                    if (search.isActive) {
-                        IconButton(onClick = onClear) {
-                            Icon(
-                                Icons.Filled.Clear,
-                                contentDescription = "Clear search",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
-                    }
-                },
-                textStyle = MaterialTheme.typography.bodyLarge,
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
-                colors = TextFieldDefaults.colors(
-                    focusedContainerColor = Color.Transparent,
-                    unfocusedContainerColor = Color.Transparent,
-                    disabledContainerColor = Color.Transparent,
-                    focusedIndicatorColor = Color.Transparent,
-                    unfocusedIndicatorColor = Color.Transparent,
-                    cursorColor = MaterialTheme.colorScheme.primary,
-                ),
-            )
+            SearchField(search, onClear, onSearch = { focusManager.clearFocus() })
         }
         SearchResults(search) { suggestion ->
             focusManager.clearFocus() // closes the keyboard
             onPick(suggestion)
         }
     }
+}
+
+// the borderless text field inside the search pill, with a clear button while a search is active
+@Composable
+private fun SearchField(search: MapSearchViewModel, onClear: () -> Unit, onSearch: () -> Unit) {
+    TextField(
+        value = search.query,
+        onValueChange = search::changeQuery,
+        modifier = Modifier.fillMaxWidth(),
+        placeholder = {
+            Text(
+                "Search for a place",
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        },
+        leadingIcon = {
+            Icon(
+                Icons.Filled.Search,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(20.dp),
+            )
+        },
+        trailingIcon = {
+            if (search.isActive) {
+                IconButton(onClick = onClear) {
+                    Icon(
+                        Icons.Filled.Clear,
+                        contentDescription = "Clear search",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
+        },
+        textStyle = MaterialTheme.typography.bodyLarge,
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        keyboardActions = KeyboardActions(onSearch = { onSearch() }),
+        colors = TextFieldDefaults.colors(
+            focusedContainerColor = Color.Transparent,
+            unfocusedContainerColor = Color.Transparent,
+            disabledContainerColor = Color.Transparent,
+            focusedIndicatorColor = Color.Transparent,
+            unfocusedIndicatorColor = Color.Transparent,
+            cursorColor = MaterialTheme.colorScheme.primary,
+        ),
+    )
 }
 
 // the list under the bar: suggestions, a spinner, "No places found", or the connection error with Retry

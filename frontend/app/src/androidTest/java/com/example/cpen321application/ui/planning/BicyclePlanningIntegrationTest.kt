@@ -60,8 +60,9 @@ private class PlanningBoundaryFixture(
 
     override suspend fun savePlanningPreferences(sessionToken: String?, preferences: PlanningPreferences) = preferences
 
-    private fun plannerResponse(modes: Set<TripMode>): JSONObject {
-        val legs = when {
+    // the fake route's legs for the requested modes and the journey this test picked
+    private fun journeyLegs(modes: Set<TripMode>): List<JSONObject> =
+        when {
             bicycleJourney == BicycleJourney.MULTIPLE_BIKE_LEGS -> listOf(
                 leg(TripMode.BICYCLE, "Home", "Waterfront Station", 600, 900, 3200, 0),
                 leg(TripMode.TRANSIT, "Waterfront Station", "Broadway-City Hall", 1620, 1200, 8000, 275),
@@ -88,6 +89,9 @@ private class PlanningBoundaryFixture(
             )
             else -> listOf(leg(TripMode.DRIVE, "Home", "Downtown", 600, 900, 7000, 525))
         }
+
+    private fun plannerResponse(modes: Set<TripMode>): JSONObject {
+        val legs = journeyLegs(modes)
         val transferBuffer = legs.zipWithNext().fold(0) { total, (from, to) ->
             val fromMode = from.getString("mode")
             val toMode = to.getString("mode")

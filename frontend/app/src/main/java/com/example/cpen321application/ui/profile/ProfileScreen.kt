@@ -100,7 +100,6 @@ fun ProfileScreen(
 
 @Composable
 private fun ProfileContent(user: User, viewModel: ProfileViewModel, onEdit: (ProfileSection, User) -> Unit) {
-    val tm = MaterialTheme.trailmixColors
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -109,101 +108,14 @@ private fun ProfileContent(user: User, viewModel: ProfileViewModel, onEdit: (Pro
         verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
         Text("Profile", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onSurface)
-
-        // Identity header card
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(18.dp),
-            color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(Dp.Hairline, MaterialTheme.colorScheme.outlineVariant),
-        ) {
-            Row(
-                modifier = Modifier.padding(16.dp),
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                ProfilePhoto(user.photoUrl, user.name)
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(user.name, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface)
-                    Text(user.email, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-        }
-
-        // Inset grouped commute settings card
+        IdentityCard(user)
         Text(
             "Commute settings",
             style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(start = 4.dp, top = 2.dp),
         )
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(18.dp),
-            color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(Dp.Hairline, MaterialTheme.colorScheme.outlineVariant),
-        ) {
-            Column {
-                SettingsSection(
-                    iconRes = R.drawable.ic_mode_drive,
-                    iconTint = tm.drive,
-                    iconBg = tm.driveContainer,
-                    title = "Vehicle",
-                    action = "Edit",
-                    onAction = { onEdit(ProfileSection.VEHICLE, user) },
-                ) {
-                    val vehicle = user.vehicle
-                    if (vehicle == null) {
-                        Text("You don't drive", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    } else {
-                        Text("${vehicle.make} ${vehicle.model}", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
-                        val meta = listOfNotNull(vehicle.colour, fuelDescription(vehicle)).joinToString(" \u00B7 ")
-                        Text(meta, style = MaterialTheme.typography.bodySmall.tabular(), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-                HorizontalDivider(
-                    modifier = Modifier.padding(start = 66.dp, end = 16.dp),
-                    thickness = Dp.Hairline,
-                    color = MaterialTheme.colorScheme.outlineVariant,
-                )
-                SettingsSection(
-                    iconRes = R.drawable.ic_mode_transit,
-                    iconTint = tm.transitFallback,
-                    iconBg = MaterialTheme.colorScheme.primaryContainer,
-                    title = "Transit",
-                    action = "Edit",
-                    onAction = { onEdit(ProfileSection.TRANSIT, user) },
-                ) {
-                    Text(
-                        fareDescription(user.transit) ?: "You don't take transit",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                if (user.vehicle != null) {
-                    HorizontalDivider(
-                        modifier = Modifier.padding(start = 66.dp, end = 16.dp),
-                        thickness = Dp.Hairline,
-                        color = MaterialTheme.colorScheme.outlineVariant,
-                    )
-                    SettingsSection(
-                        iconRes = R.drawable.ic_fuel,
-                        iconTint = tm.warning,
-                        iconBg = tm.warningContainer,
-                        title = "Last gas price",
-                        action = "Update",
-                        onAction = { viewModel.openDialog(ProfileDialog.GAS_PRICE) },
-                    ) {
-                        Text(
-                            user.lastGasPrice?.let { gasPriceDescription(it, user.timezone) } ?: "Not set",
-                            style = MaterialTheme.typography.bodyMedium.tabular(),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-            }
-        }
-
+        CommuteSettingsCard(user, onEdit = { onEdit(it, user) }, onGasPrice = { viewModel.openDialog(ProfileDialog.GAS_PRICE) })
         Spacer(Modifier.height(4.dp))
         OutlinedButton(
             onClick = { viewModel.openDialog(ProfileDialog.SIGN_OUT) },
@@ -219,6 +131,108 @@ private fun ProfileContent(user: User, viewModel: ProfileViewModel, onEdit: (Pro
             }
         }
     }
+}
+
+// shows the user's Google photo, name and email
+@Composable
+private fun IdentityCard(user: User) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(Dp.Hairline, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Row(
+            modifier = Modifier.padding(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ProfilePhoto(user.photoUrl, user.name)
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(user.name, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface)
+                Text(user.email, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+// shows the vehicle and transit settings, and the last gas price for a user who drives, each with its action
+@Composable
+private fun CommuteSettingsCard(user: User, onEdit: (ProfileSection) -> Unit, onGasPrice: () -> Unit) {
+    val tm = MaterialTheme.trailmixColors
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(Dp.Hairline, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Column {
+            SettingsSection(
+                iconRes = R.drawable.ic_mode_drive,
+                iconTint = tm.drive,
+                iconBg = tm.driveContainer,
+                title = "Vehicle",
+                action = "Edit",
+                onAction = { onEdit(ProfileSection.VEHICLE) },
+            ) {
+                VehicleSummary(user.vehicle)
+            }
+            SettingsDivider()
+            SettingsSection(
+                iconRes = R.drawable.ic_mode_transit,
+                iconTint = tm.transitFallback,
+                iconBg = MaterialTheme.colorScheme.primaryContainer,
+                title = "Transit",
+                action = "Edit",
+                onAction = { onEdit(ProfileSection.TRANSIT) },
+            ) {
+                Text(
+                    fareDescription(user.transit) ?: "You don't take transit",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (user.vehicle != null) {
+                SettingsDivider()
+                SettingsSection(
+                    iconRes = R.drawable.ic_fuel,
+                    iconTint = tm.warning,
+                    iconBg = tm.warningContainer,
+                    title = "Last gas price",
+                    action = "Update",
+                    onAction = onGasPrice,
+                ) {
+                    Text(
+                        user.lastGasPrice?.let { gasPriceDescription(it, user.timezone) } ?: "Not set",
+                        style = MaterialTheme.typography.bodyMedium.tabular(),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+    }
+}
+
+// the vehicle's make and model over its colour and fuel use, or that the user doesn't drive
+@Composable
+private fun VehicleSummary(vehicle: Vehicle?) {
+    if (vehicle == null) {
+        Text("You don't drive", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        return
+    }
+    Text("${vehicle.make} ${vehicle.model}", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
+    val meta = listOfNotNull(vehicle.colour, fuelDescription(vehicle)).joinToString(" · ")
+    Text(meta, style = MaterialTheme.typography.bodySmall.tabular(), color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+// separates two settings, inset to line up with their text rather than their icons
+@Composable
+private fun SettingsDivider() {
+    HorizontalDivider(
+        modifier = Modifier.padding(start = 66.dp, end = 16.dp),
+        thickness = Dp.Hairline,
+        color = MaterialTheme.colorScheme.outlineVariant,
+    )
 }
 
 @Composable

@@ -51,7 +51,7 @@ const realDeps: PollerDeps = {
     timer.unref(); // polling alone never keeps the process alive
     return timer;
   },
-  clearTimer: (handle) => { clearTimeout(handle as NodeJS.Timeout); },
+  clearTimer: (handle) => { clearTimeout(handle as ReturnType<typeof setTimeout>); },
 };
 
 const KINDS: readonly FeedKind[] = ['tripUpdates', 'alerts'];
@@ -130,7 +130,12 @@ export class LiveFeedPoller {
   /** Waits for a poll, but not longer than a request should; the poll carries on either way. */
   private async withTimeout(poll: Promise<void>): Promise<void> {
     let handle: unknown = null;
-    const timeout = new Promise<void>((resolve) => { handle = this.deps.setTimer(async () => { resolve(); }, FIRST_FETCH_WAIT_MS); });
+    const timeout = new Promise<void>((resolve) => {
+      handle = this.deps.setTimer(() => {
+        resolve();
+        return Promise.resolve();
+      }, FIRST_FETCH_WAIT_MS);
+    });
     await Promise.race([poll, timeout]);
     this.deps.clearTimer(handle);
   }

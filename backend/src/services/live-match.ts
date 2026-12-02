@@ -93,7 +93,8 @@ function findStop(
  * @returns The match, or null when no route has the line's name or none of its stops is near the boarding stop.
  */
 export function matchLine(line: TransitLine, network: TranslinkStatic): LineMatch | null {
-  let best: (LineMatch & { score: number }) | null = null;
+  let best: LineMatch | null = null;
+  let bestScore = Infinity;
   for (const route of candidateRoutes(line, network)) {
     for (const directionId of [0, 1] as const) {
       const stopIds = route.stopsByDirection[directionId];
@@ -104,20 +105,18 @@ export function matchLine(line: TransitLine, network: TranslinkStatic): LineMatc
       const alighting = findStop(after, network, line.arrivalStopLocation, line.arrivalStop);
       // a missing alighting stop counts as the farthest a match can be, so a direction with both wins
       const score = boarding.distance + (alighting?.distance ?? MAX_STOP_DISTANCE_METERS);
-      if (best === null || score < best.score) {
+      if (score < bestScore) {
+        bestScore = score;
         best = {
           routeId: route.id,
           directionId,
           boardingStopId: boarding.stop.id,
           alightingStopId: alighting?.stop.id ?? null,
-          score,
         };
       }
     }
   }
-  if (best === null) return null;
-  const { score: _score, ...match } = best;
-  return match;
+  return best;
 }
 
 // ---- alerts ----
@@ -168,11 +167,13 @@ export function alertsForLines(
   network: TranslinkStatic,
   now: number,
 ): LineAlert[] {
-  const lines = matches.map((match) => match === null ? null : {
-    match,
-    routeType: network.routes.find((route) => route.id === match.routeId)?.type ?? -1,
-    stopIds: lineStopIds(match, network),
-  });
+  const lines = matches.map((match) => match === null
+    ? null
+    : {
+        match,
+        routeType: network.routes.find((route) => route.id === match.routeId)?.type ?? -1,
+        stopIds: lineStopIds(match, network),
+      });
   return feed.entities.flatMap((entity) => {
     const { alert } = entity;
     if (entity.deleted || alert === null || !isActive(alert, now)) return [];
@@ -188,7 +189,8 @@ export function alertsForLines(
 
 /** An event's predicted time and delay, or null when it has no time. */
 function timed(event: StopTimeEvent | null | undefined): { time: number; delay: number | null } | null {
-  return event === null || event === undefined || event.time === null ? null : { time: event.time, delay: event.delay };
+  const time = event?.time ?? null;
+  return time === null ? null : { time, delay: event?.delay ?? null };
 }
 
 /** A run's predicted time at a stop, and its delay, from the stop's departure or else its arrival. */

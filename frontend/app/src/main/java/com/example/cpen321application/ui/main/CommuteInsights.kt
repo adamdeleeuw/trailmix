@@ -106,46 +106,48 @@ internal fun CommuteInsightsContent(
             // planned, active and cancelled trips weren't travelled, so they'd skew the averages
             val inPeriod = filterTrips(viewModel.trips.orEmpty(), selectedPeriod)
             val trips = inPeriod.filter { it.status == TripStatus.COMPLETED }
-            if (trips.isEmpty()) {
-                EmptyStateCard("No completed trips in this period.")
-            } else {
-                val summary = calculateCommuteInsights(trips)
-                Text(
-                    "Based on ${summary.tripCount} ${if (summary.tripCount == 1) "trip" else "trips"}",
-                    style = MaterialTheme.typography.bodySmall.tabular(),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    InsightStatCard(
-                        label = "Average time",
-                        value = formatDuration(summary.averageDurationSeconds.toLong()),
-                        modifier = Modifier.weight(1f),
-                    )
-                    InsightStatCard(
-                        label = "Average cost",
-                        value = formatCents(summary.averageCostCents),
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-                if (summary.totalModeDurationSeconds > 0L) {
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(18.dp),
-                        color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(Dp.Hairline, MaterialTheme.colorScheme.outlineVariant),
-                    ) {
-                        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                            Text(
-                                "Time by transportation",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                            ModeTimeDonutChart(summary)
-                        }
-                    }
-                }
-            }
+            if (trips.isEmpty()) EmptyStateCard("No completed trips in this period.") else CompletedTripInsights(trips)
             endedEarlyTotals(inPeriod)?.let { EndedEarlyCard(it) }
+        }
+    }
+}
+
+// shows the average time and cost of completed trips, and how their time splits by mode
+@Composable
+private fun CompletedTripInsights(trips: List<Trip>) {
+    val summary = calculateCommuteInsights(trips)
+    Text(
+        "Based on ${summary.tripCount} ${if (summary.tripCount == 1) "trip" else "trips"}",
+        style = MaterialTheme.typography.bodySmall.tabular(),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        InsightStatCard(
+            label = "Average time",
+            value = formatDuration(summary.averageDurationSeconds.toLong()),
+            modifier = Modifier.weight(1f),
+        )
+        InsightStatCard(
+            label = "Average cost",
+            value = formatCents(summary.averageCostCents),
+            modifier = Modifier.weight(1f),
+        )
+    }
+    if (summary.totalModeDurationSeconds > 0L) {
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(18.dp),
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(Dp.Hairline, MaterialTheme.colorScheme.outlineVariant),
+        ) {
+            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                Text(
+                    "Time by transportation",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                ModeTimeDonutChart(summary)
+            }
         }
     }
 }
@@ -271,47 +273,49 @@ private fun ModeTimeDonutChart(summary: CommuteInsightSummary) {
             }
         }
         Column(Modifier.weight(1.1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            sorted.forEach { (mode, _) ->
-                val pct = percentages.getValue(mode)
-                val color = colors.getValue(mode)
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.size(9.dp).background(color, CircleShape))
-                            Text(
-                                mode.toModeLabel(),
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Medium,
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                        }
-                        Text(
-                            "$pct%",
-                            style = MaterialTheme.typography.labelLarge.tabular(),
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                    }
-                    Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .height(4.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.surfaceContainer),
-                    ) {
-                        Box(
-                            Modifier
-                                .fillMaxWidth((pct / 100f).coerceIn(0.03f, 1f))
-                                .height(4.dp)
-                                .clip(CircleShape)
-                                .background(color),
-                        )
-                    }
-                }
+            sorted.forEach { (mode, _) -> ModeShareRow(mode, percentages.getValue(mode), colors.getValue(mode)) }
+        }
+    }
+}
+
+// shows one legend row beside the donut: the mode, its share of the time, and a bar of that share
+@Composable
+private fun ModeShareRow(mode: String, pct: Int, color: Color) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(9.dp).background(color, CircleShape))
+                Text(
+                    mode.toModeLabel(),
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
             }
+            Text(
+                "$pct%",
+                style = MaterialTheme.typography.labelLarge.tabular(),
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+        }
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(4.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.surfaceContainer),
+        ) {
+            Box(
+                Modifier
+                    .fillMaxWidth((pct / 100f).coerceIn(0.03f, 1f))
+                    .height(4.dp)
+                    .clip(CircleShape)
+                    .background(color),
+            )
         }
     }
 }
