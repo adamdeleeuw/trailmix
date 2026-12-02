@@ -7,7 +7,7 @@ Trailmix is an Android app for planning commutes that combine driving and transi
 
 The app is Kotlin and Jetpack Compose (`frontend/`). The backend is a Node.js, TypeScript and Express server with MongoDB (`backend/`).
 
-> **Metro Vancouver only.** Trailmix is built for Metro Vancouver. Transit fares and fare zones are TransLink's (its fare table and the SkyTrain stations' zones are in the backend), and place search is biased to Metro Vancouver. Routes and transit schedules come from the Google Routes API, so a trip elsewhere may still plan, but it's priced with TransLink's fares and won't be right. Trailmix doesn't use any other transit agency's data, and it doesn't call a TransLink API yet (live TransLink delays are planned for CP3).
+> **Metro Vancouver only.** Trailmix is built for Metro Vancouver. Transit fares and fare zones are TransLink's (its fare table and the SkyTrain stations' zones are in the backend), and place search is biased to Metro Vancouver. Routes and transit schedules come from the Google Routes API, so a trip elsewhere may still plan, but it's priced with TransLink's fares and won't be right. Trailmix doesn't use any other transit agency's data. Live delays and alerts during a trip come from TransLink's GTFS-Realtime API.
 
 ## Run the app with the APK
 
@@ -41,7 +41,7 @@ You need **Node.js 22** and **Docker** (running). The tests don't need `backend/
 
 The script starts the `mongo` container from `docker-compose.yml` for the tests' database, installs the backend's packages if they're missing, and runs the API tests three times: `tests/mock/`, `tests/no-mock/`, then both together. Each run writes an HTML coverage report to `backend/coverage/mock/`, `backend/coverage/no-mock/` and `backend/coverage/interface/`. Open `index.html` in any of them.
 
-The response time test (the non-functional requirement) has its own script. It doesn't start MongoDB, so run it after the script above, or start the container first with `docker compose up -d --wait mongo`:
+The non-functional requirement tests have their own script, which also starts the `mongo` container:
 
 ```bash
 ./scripts/run-backend-nfr-tests.sh         # Windows: .\scripts\run-backend-nfr-tests.ps1
@@ -53,10 +53,10 @@ The tests are in `frontend/app/src/androidTest/java/com/example/cpen321applicati
 
 **Before you run them:**
 
-1. Set up the app as in [Frontend](#frontend): `frontend/local.properties` with your keys and an `API_BASE_URL`. The deployed backend (`https://136-67-54-50.sslip.io`) works. The script also starts the local backend, so `backend/.env` must exist, as in [Backend](#backend).
+1. Set up the app as in [Frontend](#frontend): `frontend/local.properties` with your keys and `API_BASE_URL=http://10.0.2.2:3000`. The tests need a local backend: set up `backend/.env` as in [Backend](#backend), add `RATE_LIMITS_DISABLED=true` (and, if needed, a raised `PLAN_DAILY_CAP`), start MongoDB with `docker compose up -d --wait mongo`, and run `npm run dev` in `backend/`. The Docker backend doesn't work here: it runs in production mode, which ignores `RATE_LIMITS_DISABLED`.
 2. Create the emulator in Android Studio's Device Manager: a **Pixel 9** with the **Android 16.0 (API 36)** Google Play system image. The script starts the AVD named `Pixel_9`. If yours has another name, set `AVD_NAME` (for example `AVD_NAME=My_Pixel ./scripts/run-frontend-e2e-tests.sh`, or `$env:AVD_NAME = "My_Pixel"` in PowerShell).
 3. On the emulator, sign in to Google, and [set the location](#set-the-emulators-location) to somewhere in Metro Vancouver.
-4. Use a Google account that, in Trailmix, has finished the questionnaire, has **no saved parking spots**, has **no active trip**, and keeps the default modes (Drive and Transit). `PlanTripTest` checks the "no parking spots" banner, so it fails on an account with saved spots. It saves its own spot during the test and deletes it afterwards.
+4. Use a dedicated test account that has finished the questionnaire in Trailmix, not a personal one: before each test, the tests delete all of its parking spots, cancel any active trip, reset its planning preferences and add a car if it has none.
 
 **Run them:**
 
@@ -64,7 +64,7 @@ The tests are in `frontend/app/src/androidTest/java/com/example/cpen321applicati
 ./scripts/run-frontend-e2e-tests.sh        # Windows: .\scripts\run-frontend-e2e-tests.ps1
 ```
 
-1. The script starts the backend with Docker, starts the emulator (or uses the one already running), and builds, installs and opens the app.
+1. The script uses the backend already running on port 3000, starts the emulator (or uses the one already running), and builds, installs and opens the app.
 2. When it asks, sign in **inside the app** with the account from step 4 above, and wait for the Map tab.
 3. Press **Enter** in the terminal. The script runs every test class in `e2e/` and prints how many passed. Each test's result is in `frontend/app/build/outputs/androidTest-results/connected/debug/`.
 
@@ -241,21 +241,4 @@ Then build and run:
 1. Go to **Tools → Device Manager** and set up the Pixel 9 emulator as described in [Run the app with the APK](#run-the-app-with-the-apk).
 2. Click **Run app** (the green play button) in Android Studio.
 
-### Frontend end-to-end tests
-
-The instrumented tests in `frontend/app/src/androidTest/.../e2e/` exercise the installed app against the configured backend. Run them locally from the repository root:
-
-```powershell
-.\scripts\run-frontend-e2e-tests.ps1
-```
-
-The script starts the local Docker backend and frontend, then waits for a signed-in app session on the emulator. Before running:
-
-- Configure `backend/.env` with `GOOGLE_BACKEND_CLIENT_ID`, `GOOGLE_ROUTES_API_KEY`, `MONGODB_URI`, and, for station fallback, `GOOGLE_PLACES_API_KEY`.
-- Configure `frontend/local.properties` with `sdk.dir`, `GOOGLE_CLIENT_ID`, `MAPS_API_KEY`, and `API_BASE_URL=http://10.0.2.2:3000`.
-- Start Docker Desktop and create/start the Pixel 9 Android 16 (API 36) Google Play emulator. Sign in to the app with a test account that has completed its profile.
-- Enable the Google Places and Routes APIs and billing for the configured keys. E2E place search and route geometry use these live services.
-
-For example, `BicyclePlanTest` covers Bike + Transit, bicycle-only, both bicycle/transit handoff directions, saved Bike + Transit preferences after relaunch, and Drive-/Transit-only regressions. It asserts the returned route's bicycle timeline, map marker, and green icon. Tests save temporary planning defaults and restore the account's original preferences afterward.
-
-These E2E tests are not run in CI. Frontend CI runs `./gradlew testDebugUnitTest assembleDebug`; it does not have an emulator, signed-in account, or live Maps/Routes credentials. There is currently no dedicated local fixture backend wired into the Android app, so E2E route choices and place results depend on live Google data and can vary. Deterministic mocked API and component coverage remains in the instrumented API/visual tests and backend test suites.
+To run the front-end end-to-end tests, see [documentation/Testing.md, 4.1](documentation/Testing.md#41-location-in-git-of-front-end-test-suite).
