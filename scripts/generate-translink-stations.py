@@ -25,50 +25,55 @@ def read_csv(archive: zipfile.ZipFile, name: str) -> list[dict[str, str]]:
     return list(csv.DictReader(io.TextIOWrapper(io.BytesIO(content), encoding="utf-8-sig", newline="")))
 
 
+def parse_date(value: str) -> dt.date:
+    """Parses a GTFS date like 20261130."""
+    return dt.datetime.strptime(value, "%Y%m%d").date()
+
+
 def valid_service_calendar(row: dict[str, str], feed_start: dt.date, feed_end: dt.date) -> bool:
-    start = dt.datetime.strptime(row["start_date"], "%Y%m%d").date()
-    end = dt.datetime.strptime(row["end_date"], "%Y%m%d").date()
-    return start <= feed_end and end >= feed_start
+    return parse_date(row["start_date"]) <= feed_end and parse_date(row["end_date"]) >= feed_start
 
 
-def generate(archive: zipfile.ZipFile, minimum_weekday_departures: int) -> dict[str, object]:
-    feed_info = read_csv(archive, "feed_info.txt")
-    calendars = read_csv(archive, "calendar.txt")
+def feed_dates(feed_info: list[dict[str, str]], calendars: list[dict[str, str]]) -> tuple[dt.date, dt.date]:
+    """Returns the dates the feed covers, from feed_info.txt or else the span of its calendars."""
     if feed_info and feed_info[0].get("feed_start_date") and feed_info[0].get("feed_end_date"):
-        feed_start = dt.datetime.strptime(feed_info[0]["feed_start_date"], "%Y%m%d").date()
-        feed_end = dt.datetime.strptime(feed_info[0]["feed_end_date"], "%Y%m%d").date()
-    elif calendars:
-        feed_start = min(dt.datetime.strptime(row["start_date"], "%Y%m%d").date() for row in calendars)
-        feed_end = max(dt.datetime.strptime(row["end_date"], "%Y%m%d").date() for row in calendars)
-    else:
-        raise ValueError("GTFS feed must contain feed_info.txt dates or calendar.txt")
-    stations = {
-        row["stop_id"]: row
-        for row in read_csv(archive, "stops.txt")
-        if row.get("location_type") == "1"
-    }
-    stops = {row["stop_id"]: row for row in read_csv(archive, "stops.txt")}
-    service_weekdays = {
-        row["service_id"]: {day for day in WEEKDAYS if row.get(day) == "1"}
-        for row in calendars
-        if valid_service_calendar(row, feed_start, feed_end)
-    }
-    trips = {
-        row["trip_id"]: row["service_id"]
-        for row in read_csv(archive, "trips.txt")
-        if row["service_id"] in service_weekdays
-    }
-    frequencies = defaultdict(int)
+        return parse_date(feed_info[0]["feed_start_date"]), parse_date(feed_info[0]["feed_end_date"])
+    if calendars:
+        return (
+            min(parse_date(row["start_date"]) for row in calendars),
+            max(parse_date(row["end_date"]) for row in calendars),
+        )
+    raise ValueError("GTFS feed must contain feed_info.txt dates or calendar.txt")
+
+
+def clock_seconds(clock: str) -> int:
+    """Converts a GTFS time like 25:30:00 (past midnight is allowed) to seconds."""
+    parts = clock.split(":")
+    return int(parts[0]) * 3600 + int(parts[1]) * 60 + int(parts[2])
+
+
+def trip_frequencies(archive: zipfile.ZipFile) -> dict[str, int]:
+    """Returns how many runs each frequency-based trip stands for, skipping malformed rows."""
+    frequencies: dict[str, int] = {}
     for row in read_csv(archive, "frequencies.txt"):
         try:
-            start = int(row["start_time"].split(":")[0]) * 3600 + int(row["start_time"].split(":")[1]) * 60 + int(row["start_time"].split(":")[2])
-            end = int(row["end_time"].split(":")[0]) * 3600 + int(row["end_time"].split(":")[1]) * 60 + int(row["end_time"].split(":")[2])
+            start, end = clock_seconds(row["start_time"]), clock_seconds(row["end_time"])
             headway = int(row["headway_secs"])
         except (KeyError, ValueError):
             continue
         if headway > 0 and end > start:
             frequencies[row["trip_id"]] = max(1, math.ceil((end - start) / headway))
+    return frequencies
 
+
+def weekday_trips_by_station(
+    archive: zipfile.ZipFile,
+    trips: dict[str, str],
+    stops: dict[str, dict[str, str]],
+    stations: dict[str, dict[str, str]],
+    service_weekdays: dict[str, set[str]],
+) -> dict[str, list[dict[str, str]]]:
+    """Returns, for each station, the trips that stop at it on each weekday (platforms count for their station)."""
     station_trips: dict[str, list[dict[str, str]]] = defaultdict(lambda: [dict() for _ in WEEKDAYS])
     for row in read_csv(archive, "stop_times.txt"):
         service_id = trips.get(row["trip_id"])
@@ -81,6 +86,44 @@ def generate(archive: zipfile.ZipFile, minimum_weekday_departures: int) -> dict[
         for index, day in enumerate(WEEKDAYS):
             if day in service_weekdays[service_id]:
                 station_trips[station_id][index][row["trip_id"]] = service_id
+    return station_trips
+
+
+def station_entry(station_id: str, row: dict[str, str], departures: int) -> dict[str, object] | None:
+    """Builds a station's seed entry, or None when its coordinates are missing or out of range."""
+    try:
+        lat, lng = float(row["stop_lat"]), float(row["stop_lon"])
+    except (KeyError, ValueError):
+        return None
+    if not math.isfinite(lat) or not math.isfinite(lng) or not -90 <= lat <= 90 or not -180 <= lng <= 180:
+        return None
+    return {
+        "id": station_id,
+        "name": row["stop_name"].strip(),
+        "lat": lat,
+        "lng": lng,
+        "weekdayDepartures": departures,
+    }
+
+
+def generate(archive: zipfile.ZipFile, minimum_weekday_departures: int) -> dict[str, object]:
+    calendars = read_csv(archive, "calendar.txt")
+    feed_start, feed_end = feed_dates(read_csv(archive, "feed_info.txt"), calendars)
+    stop_rows = read_csv(archive, "stops.txt")
+    stations = {row["stop_id"]: row for row in stop_rows if row.get("location_type") == "1"}
+    stops = {row["stop_id"]: row for row in stop_rows}
+    service_weekdays = {
+        row["service_id"]: {day for day in WEEKDAYS if row.get(day) == "1"}
+        for row in calendars
+        if valid_service_calendar(row, feed_start, feed_end)
+    }
+    trips = {
+        row["trip_id"]: row["service_id"]
+        for row in read_csv(archive, "trips.txt")
+        if row["service_id"] in service_weekdays
+    }
+    frequencies = trip_frequencies(archive)
+    station_trips = weekday_trips_by_station(archive, trips, stops, stations, service_weekdays)
 
     result = []
     for station_id, row in stations.items():
@@ -89,21 +132,9 @@ def generate(archive: zipfile.ZipFile, minimum_weekday_departures: int) -> dict[
             for trips_by_day in station_trips[station_id]
         ]
         departures = max(weekday_counts, default=0)
-        if departures < minimum_weekday_departures:
-            continue
-        try:
-            lat, lng = float(row["stop_lat"]), float(row["stop_lon"])
-        except (KeyError, ValueError):
-            continue
-        if not math.isfinite(lat) or not math.isfinite(lng) or not -90 <= lat <= 90 or not -180 <= lng <= 180:
-            continue
-        result.append({
-            "id": station_id,
-            "name": row["stop_name"].strip(),
-            "lat": lat,
-            "lng": lng,
-            "weekdayDepartures": departures,
-        })
+        entry = station_entry(station_id, row, departures) if departures >= minimum_weekday_departures else None
+        if entry is not None:
+            result.append(entry)
 
     result.sort(key=lambda station: (station["name"].casefold(), station["id"]))
     return {
