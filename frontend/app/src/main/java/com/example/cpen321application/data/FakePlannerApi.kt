@@ -49,7 +49,7 @@ class FakePlannerApi(private val delayMs: Long = FAKE_DELAY_MS, private val cloc
         val bus = TransitLine("99 B-Line", "Bus", null, "Commercial-Broadway", stop.label, transfer.label, 12)
         val canada = TransitLine("Canada Line", "SkyTrain", CANADA_LINE_TEAL, "Waterfront", transfer.label, endStation.label, 5)
         return route(
-            trip, RouteLabel.CHEAPEST, earlyMinutes = 2, parkingCents = 0, fareCents = 335, estimated = false,
+            trip, RouteLabel.CHEAPEST, earlyMinutes = 2, estimated = false,
             transferPoints = emptyList(),
             specs = listOf(
                 LegSpec(TripMode.WALK, stop, minutes = 5, km = 0.4),
@@ -61,7 +61,7 @@ class FakePlannerApi(private val delayMs: Long = FAKE_DELAY_MS, private val cloc
     }
 
     private fun fastest(trip: PlanRequest) = route(
-        trip, RouteLabel.FASTEST, earlyMinutes = 0, parkingCents = 0, fareCents = 0, estimated = true, // parking unknown
+        trip, RouteLabel.FASTEST, earlyMinutes = 0, estimated = true, // parking unknown
         transferPoints = emptyList(),
         specs = listOf(LegSpec(TripMode.DRIVE, trip.destination, minutes = 28, km = 18.4, costCents = DRIVE_ALL_THE_WAY_CENTS)),
     )
@@ -72,7 +72,7 @@ class FakePlannerApi(private val delayMs: Long = FAKE_DELAY_MS, private val cloc
         val endStation = PlanPlace("Waterfront Station", pointAlong(trip, 0.95))
         val expo = TransitLine("Expo Line", "SkyTrain", EXPO_LINE_BLUE, "Waterfront", station.label, endStation.label, 9)
         return route(
-            trip, RouteLabel.BALANCED, earlyMinutes = 4, parkingCents = 0, fareCents = 240, estimated = false,
+            trip, RouteLabel.BALANCED, earlyMinutes = 4, estimated = false,
             transferPoints = listOf(spot),
             specs = listOf(
                 LegSpec(TripMode.DRIVE, spot, minutes = 14, km = 9.2, costCents = 118),
@@ -83,14 +83,11 @@ class FakePlannerApi(private val delayMs: Long = FAKE_DELAY_MS, private val cloc
         )
     }
 
-    // builds a route from its legs, timing them back-to-back from the leave time
-    @Suppress("LongParameterList") // a sample route really has this many knobs
+    // builds a route from its legs, timing them back-to-back from the leave time, and charging no parking
     private fun route(
         trip: PlanRequest,
         label: RouteLabel,
         earlyMinutes: Int,
-        parkingCents: Int,
-        fareCents: Int,
         estimated: Boolean,
         transferPoints: List<PlanPlace>,
         specs: List<LegSpec>,
@@ -121,6 +118,7 @@ class FakePlannerApi(private val delayMs: Long = FAKE_DELAY_MS, private val cloc
             leg
         }
         val fuelCents = legs.filter { it.mode == TripMode.DRIVE }.sumOf { it.costCents }
+        val fareCents = legs.filter { it.mode == TripMode.TRANSIT }.sumOf { it.costCents }
         return RouteOption(
             label = label,
             leaveAt = leaveAt,
@@ -128,8 +126,8 @@ class FakePlannerApi(private val delayMs: Long = FAKE_DELAY_MS, private val cloc
             lateByMinutes = 0,
             totalDurationSeconds = totalMinutes * SECONDS_PER_MINUTE,
             totalDistanceMeters = legs.sumOf { it.distanceMeters },
-            totalCostCents = fuelCents + parkingCents + fareCents,
-            costBreakdown = CostBreakdown(fuelCents, parkingCents, fareCents),
+            totalCostCents = fuelCents + fareCents,
+            costBreakdown = CostBreakdown(fuelCents, parkingCents = 0, fareCents),
             costEstimated = estimated,
             baselineDriveCostCents = DRIVE_ALL_THE_WAY_CENTS,
             transferPoints = transferPoints,
