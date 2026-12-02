@@ -1,10 +1,13 @@
 package com.example.cpen321application.e2e
 
 import android.os.ParcelFileDescriptor
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasProgressBarRangeInfo
 import androidx.compose.ui.test.hasScrollToNodeAction
@@ -17,6 +20,8 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -28,6 +33,8 @@ import com.example.cpen321application.data.BackendApi
 import com.example.cpen321application.data.DataStoreSessionStore
 import com.example.cpen321application.data.LOCATION_PERMISSIONS
 import com.example.cpen321application.data.Profile
+import com.example.cpen321application.ui.map.COLLAPSED_HANDLE_DESCRIPTION
+import com.example.cpen321application.ui.planning.PREVIEW_HANDLE_DESCRIPTION
 import com.example.cpen321application.ui.planning.ROUTE_SERVICE_DOWN
 import java.time.ZoneId
 import kotlinx.coroutines.runBlocking
@@ -42,17 +49,21 @@ import org.junit.runner.RunWith
 private const val LOAD_TIMEOUT_MS = 15_000L // signing in from the saved session, a Places search, or saving a spot
 private const val PLAN_TIMEOUT_MS = 30_000L // the Planner calls Google Routes several times
 private const val MAX_ROUTES = 3
+private const val SHEET_DRAG_PX = 1500f // further than the screen is tall, so a dragged sheet ends at its last position
+private const val SHEET_DRAG_MS = 300L
 
 private const val START = "University of British Columbia"
 private const val DESTINATION = "Waterfront Station"
 private const val SPOT_PLACE = "Metropolis at Metrotown"
 private const val TEST_SPOT = "Trailmix e2e spot" // the label of the spot these tests save, so cleanup removes only it
 private const val NO_SPOTS_BANNER = "Save a parking spot to plan driving trips"
+private const val MODES_CHIP = "Modes ▾"
 private const val NO_CAR_BANNER = "Add your car in Profile for accurate fuel costs"
 
 private val MAP_TAB = hasText("Map") and hasClickAction()
 private val PROFILE_TAB = hasText("Profile") and hasClickAction()
 private val ROUTE_ROW = hasClickAction() and (hasText("Cheapest") or hasText("Fastest") or hasText("Balanced"))
+private val COLLAPSED_HANDLE = hasContentDescription(COLLAPSED_HANDLE_DESCRIPTION)
 private val LOADING = hasProgressBarRangeInfo(ProgressBarRangeInfo.Indeterminate)
 private val ARRIVE_BY_TOMORROW = hasText("Arrive by", substring = true) and hasText("tomorrow", substring = true)
 
@@ -171,6 +182,36 @@ class PlanTripTest {
         rule.onNode(LOADING).assertDoesNotExist() // the same routes, not a new plan
     }
 
+    /**
+     * Plan multimodal trip and Preview route: the routes sheet and the Trip Preview sheet each drag down to just
+     * their handle, so the whole map shows, and come back up.
+     */
+    @Test
+    fun tripSheetsCollapseToTheirHandle() {
+        openPlanningTo(DESTINATION)
+        chooseStart(START)
+        waitForPlan()
+
+        dragDown(rule.onNodeWithText(MODES_CHIP))
+        rule.waitUntil(LOAD_TIMEOUT_MS) { exists(COLLAPSED_HANDLE) && !exists(hasText(MODES_CHIP)) }
+        rule.onNode(COLLAPSED_HANDLE).performClick()
+        rule.waitUntil(LOAD_TIMEOUT_MS) { !exists(COLLAPSED_HANDLE) && isDisplayed(MODES_CHIP) }
+
+        rule.onAllNodes(ROUTE_ROW).onFirst().performClick()
+        rule.onNodeWithText("Start").assertIsDisplayed()
+        dragDown(rule.onNodeWithText("Start"))
+        rule.waitUntil(LOAD_TIMEOUT_MS) { !isDisplayed("Start") }
+        rule.onNodeWithContentDescription(PREVIEW_HANDLE_DESCRIPTION).performTouchInput {
+            swipe(start = center, end = Offset(centerX, centerY - SHEET_DRAG_PX), durationMillis = SHEET_DRAG_MS)
+        }
+        rule.waitUntil(LOAD_TIMEOUT_MS) { isDisplayed("Start") }
+    }
+
+    // drags a sheet down from [node] further than the screen is tall, so the sheet ends at its lowest position
+    private fun dragDown(node: SemanticsNodeInteraction) = node.performTouchInput {
+        swipe(start = center, end = Offset(centerX, centerY + SHEET_DRAG_PX), durationMillis = SHEET_DRAG_MS)
+    }
+
     // launches the app and waits for the Map tab
     private fun launchApp() {
         scenario = ActivityScenario.launch(MainActivity::class.java)
@@ -242,6 +283,14 @@ class PlanTripTest {
         val suggestion = hasText(name, substring = true) and hasClickAction() and !hasSetTextAction()
         rule.waitUntil(LOAD_TIMEOUT_MS) { exists(suggestion) }
         rule.onAllNodes(suggestion).onFirst().performClick()
+    }
+
+    // whether the node with [text] is on screen, rather than off it or slid away under a sheet's edge
+    private fun isDisplayed(text: String) = try {
+        rule.onNodeWithText(text).assertIsDisplayed()
+        true
+    } catch (_: AssertionError) {
+        false
     }
 
     // whether any node on screen matches [matcher]

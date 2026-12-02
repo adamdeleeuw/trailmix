@@ -2,6 +2,9 @@ package com.example.cpen321application.ui.map
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,6 +15,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -29,10 +33,16 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -141,14 +151,55 @@ fun PlaceSheet(
     }
 }
 
+private val PILL_TOP_PADDING = 10.dp
+private val PILL_BOTTOM_PADDING = 8.dp
+private val PILL_HEIGHT = 4.dp
+private val COLLAPSED_SHEET_SHAPE = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+private const val EXPAND_DRAG_THRESHOLD_PX = 24f // how far up the handle is dragged before the sheet comes back
+
+/** What a sheet collapsed to its handle is called, for accessibility and tests. */
+const val COLLAPSED_HANDLE_DESCRIPTION = "Show trip details"
+
+/** The height [SheetDragPill] takes up, padding included: all that shows of a sheet collapsed to its handle. */
+internal val COLLAPSED_HANDLE_HEIGHT = PILL_TOP_PADDING + PILL_HEIGHT + PILL_BOTTOM_PADDING
+
 @Composable
 internal fun SheetDragPill(modifier: Modifier = Modifier) {
     Box(
         modifier = modifier
-            .padding(top = 10.dp, bottom = 8.dp)
-            .size(width = 36.dp, height = 4.dp)
+            .padding(top = PILL_TOP_PADDING, bottom = PILL_BOTTOM_PADDING)
+            .size(width = 36.dp, height = PILL_HEIGHT)
             .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.45f), CircleShape),
     )
+}
+
+/**
+ * A sheet pushed down until only its handle shows, so the whole map is in view;
+ * tapping it or dragging it up calls [onExpand] to bring the sheet back.
+ */
+@Composable
+internal fun CollapsedSheetHandle(onExpand: () -> Unit, modifier: Modifier = Modifier) {
+    var dragged by remember { mutableFloatStateOf(0f) }
+    val drag = rememberDraggableState { delta ->
+        dragged += delta
+        if (dragged < -EXPAND_DRAG_THRESHOLD_PX) {
+            dragged = 0f
+            onExpand()
+        }
+    }
+    Surface(
+        onClick = onExpand,
+        modifier = modifier
+            .fillMaxWidth()
+            .semantics { contentDescription = COLLAPSED_HANDLE_DESCRIPTION }
+            .draggable(drag, Orientation.Vertical, onDragStopped = { dragged = 0f }),
+        shape = COLLAPSED_SHEET_SHAPE,
+        color = MaterialTheme.colorScheme.surface,
+        shadowElevation = 12.dp,
+        border = BorderStroke(Dp.Hairline, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Box(Modifier.navigationBarsPadding(), contentAlignment = Alignment.TopCenter) { SheetDragPill() }
+    }
 }
 
 @Composable

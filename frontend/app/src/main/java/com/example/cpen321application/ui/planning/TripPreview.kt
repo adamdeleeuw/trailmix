@@ -31,13 +31,18 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.BottomSheetScaffold
 import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberBottomSheetScaffoldState
+import androidx.compose.material3.rememberStandardBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -61,6 +66,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -70,7 +78,9 @@ import com.example.cpen321application.data.RouteOption
 import com.example.cpen321application.data.TripMode
 import com.example.cpen321application.ui.main.LocalSnackbarLift
 import com.example.cpen321application.ui.main.TripHistoryViewModel
+import com.example.cpen321application.ui.map.COLLAPSED_HANDLE_HEIGHT
 import com.example.cpen321application.ui.map.MapStatusBarScrim
+import com.example.cpen321application.ui.map.SheetDragPill
 import com.example.cpen321application.ui.map.rememberDestinationMarkerIcon
 import com.example.cpen321application.ui.map.rememberOriginMarkerIcon
 import com.example.cpen321application.ui.map.rememberParkingTransferMarkerIcon
@@ -99,6 +109,10 @@ private const val ROW_ZOOM = 16f // close enough to see the stop or the parkade
 private val TIMELINE_MAX_HEIGHT = 310.dp
 private val DOT_SIZE = 11.dp
 private val ACTION_BUTTON_HEIGHT = 48.dp
+
+/** What the Trip Preview sheet's drag handle is called, for accessibility and tests. */
+const val PREVIEW_HANDLE_DESCRIPTION = "Drag to show or hide trip details"
+private val PREVIEW_SHEET_SHAPE = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
 
 /**
  * Trip Preview for the route selected in Planning, with **Start** and **Save for later**.
@@ -130,7 +144,9 @@ fun TripPreview(planner: PlanningViewModel, trips: TripHistoryViewModel, onUnaut
 
 /**
  * One route in detail, for Planning's Trip Preview and a trip opened from History.
+ * The details sit in a sheet that can be dragged down to just its handle, to see the whole map.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RoutePreview(
     route: RouteOption,
@@ -143,14 +159,60 @@ fun RoutePreview(
 ) {
     val camera = rememberCameraPositionState { position = CameraPosition.fromLatLngZoom(VANCOUVER, 12f) }
     val scope = rememberCoroutineScope()
-    var bottomPx by remember { mutableIntStateOf(0) }
-    val bottom = with(LocalDensity.current) { bottomPx.toDp() }
-    // trip messages show above the panel, so they don't cover Start and Save for later
+    val density = LocalDensity.current
+    var panelPx by remember { mutableIntStateOf(0) }
+    val sheet = rememberBottomSheetScaffoldState(
+        rememberStandardBottomSheetState(initialValue = SheetValue.Expanded, skipHiddenState = true),
+    )
+    // collapsed, only the handle shows; the tab bar below already keeps clear of the navigation bar
+    val peek = COLLAPSED_HANDLE_HEIGHT
+    val isExpanded = sheet.bottomSheetState.targetValue == SheetValue.Expanded
+    val isCollapsed = sheet.bottomSheetState.currentValue == SheetValue.PartiallyExpanded
+    val bottom = if (isExpanded) with(density) { panelPx.toDp() } + COLLAPSED_HANDLE_HEIGHT else peek
+    // trip messages show above the sheet, so they don't cover Start and Save for later
     val snackbarLift = LocalSnackbarLift.current
     LaunchedEffect(snackbarLift, bottom) { snackbarLift?.value = bottom }
     DisposableEffect(snackbarLift) { onDispose { snackbarLift?.value = 0.dp } }
 
-    Box(modifier.fillMaxSize()) {
+    BottomSheetScaffold(
+        scaffoldState = sheet,
+        sheetPeekHeight = peek,
+        sheetShape = PREVIEW_SHEET_SHAPE,
+        sheetContainerColor = MaterialTheme.colorScheme.surface,
+        sheetTonalElevation = 0.dp,
+        sheetShadowElevation = 12.dp,
+        sheetDragHandle = { SheetDragPill(Modifier.semantics { contentDescription = PREVIEW_HANDLE_DESCRIPTION }) },
+        sheetContent = {
+            PreviewPanel(
+                route,
+                arriveBy,
+                label,
+                onRow = { row ->
+                    scope.launch { camera.animate(CameraUpdateFactory.newLatLngZoom(row.endAt ?: row.at, ROW_ZOOM)) }
+                },
+                buttons,
+                // collapsed, the details sit behind the tab bar, so screen readers skip them
+                modifier = Modifier
+                    .onSizeChanged { panelPx = it.height }
+                    .then(if (isCollapsed) Modifier.clearAndSetSemantics {} else Modifier),
+            )
+        },
+        modifier = modifier,
+    ) {
+        PreviewOverlay(route, camera, bottom, endLocation, onBack)
+    }
+}
+
+// the map with the back button and status bar scrim over it
+@Composable
+private fun PreviewOverlay(
+    route: RouteOption,
+    camera: com.google.maps.android.compose.CameraPositionState,
+    bottom: Dp,
+    endLocation: LatLng?,
+    onBack: () -> Unit,
+) {
+    Box(Modifier.fillMaxSize()) {
         PreviewMap(route, camera, bottom, endLocation = endLocation)
         MapStatusBarScrim(Modifier.align(Alignment.TopCenter))
         Surface(
@@ -170,15 +232,6 @@ fun RoutePreview(
                 )
             }
         }
-        Column(Modifier.align(Alignment.BottomCenter).onSizeChanged { bottomPx = it.height }) {
-            PreviewPanel(
-                route,
-                arriveBy,
-                label,
-                onRow = { row -> scope.launch { camera.animate(CameraUpdateFactory.newLatLngZoom(row.endAt ?: row.at, ROW_ZOOM)) } },
-                buttons,
-            )
-        }
     }
 }
 
@@ -186,7 +239,7 @@ fun RoutePreview(
 private fun PreviewMap(route: RouteOption, camera: com.google.maps.android.compose.CameraPositionState, bottom: Dp, endLocation: LatLng?) {
     var loaded by remember { mutableStateOf(false) }
     val mapProperties = rememberTrailmixMapProperties()
-    LaunchedEffect(route, loaded, endLocation) {
+    LaunchedEffect(route, loaded, endLocation, bottom) {
         if (loaded) camera.showAll(routePoints(route) + listOfNotNull(endLocation), ROUTE_PADDING_PX)
     }
     GoogleMap(
@@ -333,45 +386,41 @@ private fun PreviewPanel(
     label: String?,
     onRow: (TimelineRow) -> Unit,
     buttons: @Composable RowScope.() -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val rows = remember(route, arriveBy) { timelineRows(route, arriveBy) }
-    Surface(
-        Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-        color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 0.dp,
-        shadowElevation = 12.dp,
-        border = BorderStroke(Dp.Hairline, MaterialTheme.colorScheme.outlineVariant),
-    ) {
-        Column(Modifier.navigationBarsPadding().padding(top = 18.dp)) {
-            Summary(route, arriveBy, label)
-            HorizontalDivider(
-                Modifier.padding(top = 14.dp),
-                thickness = Dp.Hairline,
-                color = MaterialTheme.colorScheme.outlineVariant,
-            )
-            LazyColumn(
-                modifier = Modifier.heightIn(max = TIMELINE_MAX_HEIGHT),
-                contentPadding = PaddingValues(vertical = 6.dp),
-            ) {
-                itemsIndexed(rows) { index, row ->
-                    val prev = rows.getOrNull(index - 1)
-                    val next = rows.getOrNull(index + 1)
-                    TimelineItem(
-                        row = row,
-                        showTopLine = prev != null,
-                        showBottomLine = next != null,
-                        topLineColor = prev?.let { connectorColor(it, row) },
-                        bottomLineColor = next?.let { connectorColor(row, it) },
-                        topDotted = prev?.kind == RowKind.WALK || (row.kind == RowKind.WALK && prev != null),
-                        bottomDotted = row.kind == RowKind.WALK || next?.kind == RowKind.WALK,
-                        onClick = { onRow(row) },
-                    )
-                }
+    Column(modifier.fillMaxWidth().navigationBarsPadding().padding(top = 6.dp)) {
+        Summary(route, arriveBy, label)
+        HorizontalDivider(
+            Modifier.padding(top = 14.dp),
+            thickness = Dp.Hairline,
+            color = MaterialTheme.colorScheme.outlineVariant,
+        )
+        LazyColumn(
+            modifier = Modifier.heightIn(max = TIMELINE_MAX_HEIGHT),
+            contentPadding = PaddingValues(vertical = 6.dp),
+        ) {
+            itemsIndexed(rows) { index, row ->
+                val prev = rows.getOrNull(index - 1)
+                val next = rows.getOrNull(index + 1)
+                TimelineItem(
+                    row = row,
+                    showTopLine = prev != null,
+                    showBottomLine = next != null,
+                    topLineColor = prev?.let { connectorColor(it, row) },
+                    bottomLineColor = next?.let { connectorColor(row, it) },
+                    topDotted = prev?.kind == RowKind.WALK || (row.kind == RowKind.WALK && prev != null),
+                    bottomDotted = row.kind == RowKind.WALK || next?.kind == RowKind.WALK,
+                    onClick = { onRow(row) },
+                )
             }
-            HorizontalDivider(thickness = Dp.Hairline, color = MaterialTheme.colorScheme.outlineVariant)
-            Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), content = buttons)
         }
+        HorizontalDivider(thickness = Dp.Hairline, color = MaterialTheme.colorScheme.outlineVariant)
+        Row(
+            Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            content = buttons,
+        )
     }
 }
 

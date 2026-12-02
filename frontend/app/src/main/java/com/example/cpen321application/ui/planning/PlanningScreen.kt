@@ -37,16 +37,19 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -56,6 +59,7 @@ import androidx.compose.ui.unit.dp
 import com.example.cpen321application.R
 import com.example.cpen321application.data.PlanPlace
 import com.example.cpen321application.ui.main.TripHistoryViewModel
+import com.example.cpen321application.ui.map.CollapsedSheetHandle
 import com.example.cpen321application.ui.map.MapSearchBar
 import com.example.cpen321application.ui.map.MapSearchViewModel
 import com.example.cpen321application.ui.map.MapStatusBarScrim
@@ -70,6 +74,7 @@ import com.google.maps.android.compose.MapUiSettings
 import com.google.maps.android.compose.Marker
 import com.google.maps.android.compose.MarkerState
 import com.google.maps.android.compose.rememberCameraPositionState
+import kotlinx.coroutines.launch
 
 private val SELECTED_BLUE = DRIVE_BLUE
 private val OTHER_GREY = Color(0xFF949B97)
@@ -110,11 +115,16 @@ fun PlanningScreen(
 private fun PlanningLayout(planner: PlanningViewModel, search: MapSearchViewModel, onClose: () -> Unit, modifier: Modifier) {
     var topPx by remember { mutableIntStateOf(0) }
     var peekPx by remember { mutableIntStateOf(0) }
+    var handlePx by remember { mutableIntStateOf(0) }
     val density = LocalDensity.current
     val peek = with(density) { peekPx.toDp() }
+    val scope = rememberCoroutineScope()
+    // dragging down past the peek hides the sheet, leaving only its handle over the map
     val sheet = rememberBottomSheetScaffoldState(
-        rememberStandardBottomSheetState(initialValue = SheetValue.PartiallyExpanded, skipHiddenState = true),
+        rememberStandardBottomSheetState(initialValue = SheetValue.PartiallyExpanded, skipHiddenState = false),
     )
+    val collapsed = sheet.bottomSheetState.targetValue == SheetValue.Hidden
+    val mapBottom = if (collapsed) with(density) { handlePx.toDp() } else peek
     BottomSheetScaffold(
         scaffoldState = sheet,
         sheetPeekHeight = peek,
@@ -123,11 +133,23 @@ private fun PlanningLayout(planner: PlanningViewModel, search: MapSearchViewMode
         sheetTonalElevation = 0.dp,
         sheetShadowElevation = 12.dp,
         sheetDragHandle = { SheetDragPill() },
-        sheetContent = { RoutesSheet(planner, onClose, onPeekHeight = { peekPx = it }) },
-        modifier = modifier,
+        sheetContent = {
+            // a hidden sheet still sits just under the map, behind the tab bar, so screen readers skip it
+            val hidden = sheet.bottomSheetState.currentValue == SheetValue.Hidden
+            Box(if (hidden) Modifier.clearAndSetSemantics {} else Modifier) {
+                RoutesSheet(planner, onClose, onPeekHeight = { peekPx = it })
+            }
+        },
+        modifier = modifier.clipToBounds(),
     ) {
         Box(Modifier.fillMaxSize()) {
-            PlanningMap(planner, top = with(density) { topPx.toDp() }, bottom = peek)
+            PlanningMap(planner, top = with(density) { topPx.toDp() }, bottom = mapBottom)
+            if (collapsed) {
+                CollapsedSheetHandle(
+                    onExpand = { scope.launch { sheet.bottomSheetState.partialExpand() } },
+                    modifier = Modifier.align(Alignment.BottomCenter).onSizeChanged { handlePx = it.height },
+                )
+            }
             MapStatusBarScrim(Modifier.align(Alignment.TopCenter))
             TripBar(
                 planner,
@@ -230,8 +252,9 @@ private fun PlanningMap(planner: PlanningViewModel, top: Dp, bottom: Dp) {
     val originColor = MaterialTheme.trailmixColors.drive
     val destinationColor = MaterialTheme.trailmixColors.destination
 
-    // fits the map to the selected route once the map can measure itself
-    LaunchedEffect(selected, loaded) {
+    // fits the map to the selected route once the map can measure itself,
+    // and again when the sheet changes how much of the map it covers
+    LaunchedEffect(selected, loaded, bottom) {
         if (loaded) camera.showAll(selected?.let(::routePoints).orEmpty(), ROUTE_PADDING_PX)
     }
 
