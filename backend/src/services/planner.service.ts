@@ -458,12 +458,14 @@ function bikeLimit(limitMeters: number): (route: RouteDetail) => string | null {
 
 // the rides of a transit route, for TransLink's bike rules
 function ridesOf(route: Pick<RouteDetail, 'steps'>): BikeRide[] {
-  return route.steps.flatMap((step) => step.mode !== 'TRANSIT' || step.transitLine === null ? [] : [{
-    name: step.transitLine.name,
-    headsign: step.transitLine.headsign,
-    departAt: step.departAt || step.transitLine.departAt,
-    arriveAt: step.arriveAt || step.transitLine.arriveAt,
-  }]);
+  return route.steps.flatMap((step) => step.mode !== 'TRANSIT' || step.transitLine === null
+    ? []
+    : [{
+        name: step.transitLine.name,
+        headsign: step.transitLine.headsign,
+        departAt: step.departAt || step.transitLine.departAt,
+        arriveAt: step.arriveAt || step.transitLine.arriveAt,
+      }]);
 }
 
 function bicycleOnlyOption(

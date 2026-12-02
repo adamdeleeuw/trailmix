@@ -222,5 +222,5 @@ export async function streamLiveUpdates(req: Request, res: Response<unknown, Aut
     }
     if (!closed) timer = liveFeeds.setTimer(check, STREAM_CHECK_MS);
   };
-  if (!closed) timer = liveFeeds.setTimer(check, STREAM_CHECK_MS);
+  timer = liveFeeds.setTimer(check, STREAM_CHECK_MS);
 }

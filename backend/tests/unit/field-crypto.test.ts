@@ -171,7 +171,7 @@ describe('before the key is loaded', () => {
   test('refuses to seal in production', () => {
     jest.isolateModules(() => {
       process.env.NODE_ENV = 'production';
-      // eslint-disable-next-line @typescript-eslint/no-var-requires, @typescript-eslint/consistent-type-imports -- a fresh copy of the module, with no key loaded
+      // eslint-disable-next-line @typescript-eslint/no-require-imports, @typescript-eslint/consistent-type-imports -- a fresh copy of the module, with no key loaded
       const fresh = require('../../src/services/field-crypto') as typeof import('../../src/services/field-crypto');
 
       expect(() => fresh.seal('x', 'c')).toThrow('The data key was not loaded');
