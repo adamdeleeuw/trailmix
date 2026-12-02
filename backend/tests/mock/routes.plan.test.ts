@@ -9,7 +9,6 @@ import { bearer, createSignedInUser } from '../helpers/auth';
 import { failingQuery, useTestDatabase } from '../helpers/db';
 import { setClock } from '../helpers/clock';
 import { decodePolyline } from '../helpers/polyline';
-import { setClock } from '../helpers/clock';
 import { MAX_PRICED_STATIONS, rankBikeStationCandidates, SEEDED_BIKE_STATIONS } from '../../src/services/bike-station.service';
 
 useTestDatabase();
@@ -1486,12 +1485,6 @@ describe('Mocked: POST /api/routes/plan transit-only alternatives', () => {
 
   beforeEach(() => {
     jest.spyOn(console, 'info').mockImplementation(() => undefined);
-    // 06:00 B.C. time on the day the bcTime() fixtures use, so "leave now" is before every departure
-    setClock('2026-11-30T14:00:00Z');
-  });
-
-  afterEach(() => {
-    jest.useRealTimers();
   });
 
   // Mocked behavior: Google offers four transit routes, timetabled. The shortest ride leaves latest and arrives
