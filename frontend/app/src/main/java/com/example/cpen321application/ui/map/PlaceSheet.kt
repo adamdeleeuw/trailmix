@@ -81,62 +81,70 @@ fun PlaceSheet(
         ) {
             SheetDragPill(Modifier.align(Alignment.CenterHorizontally))
             SheetHeader(spot?.details?.label ?: place.name, isSavedSpot = spot != null, actions.onClose)
-            details.firstOrNull()?.let { first ->
-                Row(
-                    modifier = Modifier.padding(horizontal = SHEET_SIDE_PADDING, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (spot != null) {
-                        Surface(
-                            color = MaterialTheme.trailmixColors.driveContainer,
-                            shape = RoundedCornerShape(6.dp),
-                        ) {
-                            Text(
-                                first,
-                                style = MaterialTheme.typography.labelMedium.tabular(),
-                                color = MaterialTheme.trailmixColors.onDriveContainer,
-                                fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                            )
-                        }
-                    } else {
-                        Text(
-                            first,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-            }
+            details.firstOrNull()?.let { FirstDetail(it, isSavedSpot = spot != null) }
             SheetButtons(place, spot, actions)
         }
         val extraDetails = details.drop(1)
-        if (extraDetails.isNotEmpty()) {
-            HorizontalDivider(
-                modifier = Modifier.padding(horizontal = SHEET_SIDE_PADDING),
-                thickness = Dp.Hairline,
-                color = MaterialTheme.colorScheme.outlineVariant,
-            )
-            Column(
-                Modifier.padding(
-                    start = SHEET_SIDE_PADDING,
-                    end = SHEET_SIDE_PADDING,
-                    top = 14.dp,
-                    bottom = SHEET_BOTTOM_PADDING,
-                ),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+        if (extraDetails.isNotEmpty()) ExtraDetails(extraDetails)
+    }
+}
+
+// shows the detail that peeks under the title, as a rate badge for a saved spot or a plain line otherwise
+@Composable
+private fun FirstDetail(first: String, isSavedSpot: Boolean) {
+    Row(
+        modifier = Modifier.padding(horizontal = SHEET_SIDE_PADDING, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (isSavedSpot) {
+            Surface(
+                color = MaterialTheme.trailmixColors.driveContainer,
+                shape = RoundedCornerShape(6.dp),
             ) {
-                extraDetails.forEach { line ->
-                    Text(
-                        line,
-                        style = MaterialTheme.typography.bodyMedium.tabular(),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+                Text(
+                    first,
+                    style = MaterialTheme.typography.labelMedium.tabular(),
+                    color = MaterialTheme.trailmixColors.onDriveContainer,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                )
             }
+        } else {
+            Text(
+                first,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+// shows the details that only appear once the sheet is dragged up, under a divider
+@Composable
+private fun ExtraDetails(lines: List<String>) {
+    HorizontalDivider(
+        modifier = Modifier.padding(horizontal = SHEET_SIDE_PADDING),
+        thickness = Dp.Hairline,
+        color = MaterialTheme.colorScheme.outlineVariant,
+    )
+    Column(
+        Modifier.padding(
+            start = SHEET_SIDE_PADDING,
+            end = SHEET_SIDE_PADDING,
+            top = 14.dp,
+            bottom = SHEET_BOTTOM_PADDING,
+        ),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        lines.forEach { line ->
+            Text(
+                line,
+                style = MaterialTheme.typography.bodyMedium.tabular(),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }

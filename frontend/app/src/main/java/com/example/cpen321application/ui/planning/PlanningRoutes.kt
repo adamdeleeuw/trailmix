@@ -350,40 +350,7 @@ private fun RouteRow(route: RouteOption, arriveBy: Instant?, isSelected: Boolean
             Modifier.weight(1f).padding(start = 12.5.dp, top = 12.dp, bottom = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Column(Modifier.width(TIME_COLUMN_WIDTH), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Row {
-                    Text(
-                        "${minutes(route.totalDurationSeconds)}",
-                        style = MaterialTheme.typography.headlineMedium.tabular(),
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.alignByBaseline(),
-                    )
-                    Text(
-                        " min",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.alignByBaseline(),
-                    )
-                }
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(
-                        costText(route.totalCostCents),
-                        style = MaterialTheme.typography.titleSmall.tabular(),
-                        color = if (route.label == RouteLabel.CHEAPEST) {
-                            MaterialTheme.trailmixColors.savings
-                        } else {
-                            MaterialTheme.colorScheme.onSurface
-                        },
-                    )
-                    if (route.costEstimated) {
-                        Text(
-                            "est.",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-            }
+            RouteTimeAndCost(route)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
@@ -402,6 +369,45 @@ private fun RouteRow(route: RouteOption, arriveBy: Instant?, isSelected: Boolean
                 }
                 ModeStripRow(route)
                 JourneyProportionBar(route)
+            }
+        }
+    }
+}
+
+// shows a route's total minutes over its cost, with the cost in green when it's the cheapest route
+@Composable
+private fun RouteTimeAndCost(route: RouteOption) {
+    Column(Modifier.width(TIME_COLUMN_WIDTH), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Row {
+            Text(
+                "${minutes(route.totalDurationSeconds)}",
+                style = MaterialTheme.typography.headlineMedium.tabular(),
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.alignByBaseline(),
+            )
+            Text(
+                " min",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.alignByBaseline(),
+            )
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                costText(route.totalCostCents),
+                style = MaterialTheme.typography.titleSmall.tabular(),
+                color = if (route.label == RouteLabel.CHEAPEST) {
+                    MaterialTheme.trailmixColors.savings
+                } else {
+                    MaterialTheme.colorScheme.onSurface
+                },
+            )
+            if (route.costEstimated) {
+                Text(
+                    "est.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
     }

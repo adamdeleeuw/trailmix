@@ -3,25 +3,18 @@ package com.example.cpen321application.ui.navigation
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions
 import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -35,12 +28,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
@@ -61,7 +52,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -95,7 +85,6 @@ import com.example.cpen321application.ui.map.rememberTrailmixMapProperties
 import com.example.cpen321application.ui.planning.BICYCLE_GREEN
 import com.example.cpen321application.ui.planning.CasedPolyline
 import com.example.cpen321application.ui.planning.DRIVE_BLUE
-import com.example.cpen321application.ui.planning.LineBadge
 import com.example.cpen321application.ui.planning.VANCOUVER
 import com.example.cpen321application.ui.planning.legPoints
 import com.example.cpen321application.ui.planning.lineColour
@@ -124,7 +113,6 @@ private const val UPCOMING_ALPHA = 0.5f // legs still to come are drawn faded
 private val DONE_GREY = Color(0xFF8B918E)
 private val CARD_SPACE = 190.dp // the leg card's height, so the map keeps the user clear of it
 private val BAR_SPACE = 112.dp // the bottom bar's height
-private val ARROW_SIZE = 34.dp
 private const val ALERT_COLLAPSED_LINES = 2
 
 /**
@@ -166,7 +154,7 @@ fun NavigationScreen(trips: TripHistoryViewModel, live: LiveUpdatesViewModel, on
 }
 
 // the current leg's line, its length and where its turns are, worked out once per leg
-private class LegLine(leg: PlanLeg) {
+internal class LegLine(leg: PlanLeg) {
     val points = legPoints(leg)
     val length = lineLength(points)
     val turns = turnPositions(leg.steps, points)
@@ -203,16 +191,10 @@ private fun ActiveTrip(trips: TripHistoryViewModel, live: LiveUpdatesViewModel, 
         }
         NavigationMap(route, legIndex, here, position?.bearing)
         MapStatusBarScrim()
-        Column(
-            Modifier.statusBarsPadding().padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            LegCard(route, legIndex, line, position?.alongMetres, update, onNext = {
-                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                legIndex++
-            })
-            alertsAhead(update, legIndex).takeIf { it.isNotEmpty() }?.let { AlertBanner(it) }
-        }
+        LegOverlay(route, legIndex, line, position?.alongMetres, update, onNext = {
+            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            legIndex++
+        })
     }
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Bottom) {
         BottomBar(
@@ -238,6 +220,18 @@ private fun ActiveTrip(trips: TripHistoryViewModel, live: LiveUpdatesViewModel, 
             },
             onDismiss = { confirmingEarly = false },
         )
+    }
+}
+
+// the current leg's card and any alerts ahead, over the top of the map
+@Composable
+private fun LegOverlay(route: RouteOption, legIndex: Int, line: LegLine, along: Double?, update: LiveUpdate?, onNext: () -> Unit) {
+    Column(
+        Modifier.statusBarsPadding().padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        LegCard(route, legIndex, line, along, update, onNext)
+        alertsAhead(update, legIndex).takeIf { it.isNotEmpty() }?.let { AlertBanner(it) }
     }
 }
 
@@ -303,35 +297,44 @@ private fun NavigationMap(route: RouteOption, legIndex: Int, here: LatLng?, bear
             )
         }
         if (!following) {
-            Surface(
+            RecentreButton(
                 onClick = { following = true },
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.surface,
-                shadowElevation = 5.dp,
-                border = BorderStroke(Dp.Hairline, MaterialTheme.colorScheme.outlineVariant),
                 modifier = Modifier
                     .align(Alignment.BottomStart)
                     .navigationBarsPadding()
                     .padding(start = 16.dp, bottom = BAR_SPACE + 14.dp),
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 11.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_recenter),
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Text(
-                        "Re-centre",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                }
-            }
+            )
+        }
+    }
+}
+
+// the pill that puts the camera back on the user after they've panned the map away
+@Composable
+private fun RecentreButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Surface(
+        onClick = onClick,
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.surface,
+        shadowElevation = 5.dp,
+        border = BorderStroke(Dp.Hairline, MaterialTheme.colorScheme.outlineVariant),
+        modifier = modifier,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 11.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_recenter),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(18.dp),
+            )
+            Text(
+                "Re-centre",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
         }
     }
 }
@@ -368,162 +371,6 @@ private fun NavigationLegLine(leg: PlanLeg, done: Boolean, current: Boolean) {
         zIndex = if (current) 1f else 0f,
         casingAlpha = if (current) 0.9f else 0.45f,
     )
-}
-
-// High-glancability leg banner: deep Pacific Cedar gantry style for active turns, crisp mode-striped
-// telemetry card for transit and overview legs, with segmented progress and Flighty-style live indicator.
-@Composable
-private fun LegCard(route: RouteOption, legIndex: Int, line: LegLine, along: Double?, update: LiveUpdate?, onNext: () -> Unit) {
-    val leg = route.legs[legIndex]
-    val turn = legTurn(leg.steps, line.turns, along, line.ride)
-    val status = liveStatus(route, legIndex, update)
-    val tm = MaterialTheme.trailmixColors
-    val modeAccent = when (leg.mode) {
-        TripMode.DRIVE -> tm.drive
-        TripMode.BICYCLE -> tm.bicycle
-        TripMode.TRANSIT -> lineColour(leg.transitLines.firstOrNull()?.colour)
-        TripMode.WALK -> tm.walk
-    }
-
-    val isTurnBanner = turn != null
-    val containerColor = if (isTurnBanner) tm.navBanner else MaterialTheme.colorScheme.surface
-    val titleColor = if (isTurnBanner) tm.onNavBanner else MaterialTheme.colorScheme.onSurface
-    val metaColor = if (isTurnBanner) tm.onNavBanner.copy(alpha = 0.78f) else MaterialTheme.colorScheme.onSurfaceVariant
-
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        color = containerColor,
-        shadowElevation = 6.dp,
-        border = if (isTurnBanner) null else BorderStroke(Dp.Hairline, MaterialTheme.colorScheme.outlineVariant),
-    ) {
-        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-            if (!isTurnBanner) {
-                Box(Modifier.width(4.5.dp).fillMaxHeight().background(modeAccent))
-            }
-            Column(
-                Modifier.weight(1f).padding(horizontal = 16.dp, vertical = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Row(
-                    Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Text(
-                        "Leg ${legIndex + 1} of ${route.legs.size}",
-                        style = MaterialTheme.typography.labelMedium.tabular(),
-                        color = metaColor,
-                    )
-                    LegProgressBar(
-                        legCount = route.legs.size,
-                        currentIndex = legIndex,
-                        activeColor = if (isTurnBanner) Color.White else modeAccent,
-                        trackColor = if (isTurnBanner) Color.White.copy(alpha = 0.24f) else MaterialTheme.colorScheme.surfaceContainerHigh,
-                        modifier = Modifier.weight(1f),
-                    )
-                    if (leg.mode == TripMode.TRANSIT) {
-                        leg.transitLines.firstOrNull()?.badgeName?.let { badge ->
-                            LineBadge(badge, modeAccent)
-                        }
-                    }
-                }
-                if (turn != null) {
-                    TurnRow(turn, onBanner = tm.onNavBanner)
-                } else {
-                    Text(
-                        cardTitle(
-                            route, legIndex, along,
-                            liveDepartAt = liveDeparture(update, legIndex),
-                            boardAt = line.ride?.boardAt ?: 0.0,
-                        ),
-                        style = MaterialTheme.typography.titleLarge.tabular(),
-                        color = titleColor,
-                    )
-                }
-                Row(
-                    Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Box(Modifier.weight(1f)) {
-                        status?.let { LiveStatusBadge(it) }
-                    }
-                    if (legIndex < route.legs.lastIndex) {
-                        FilledTonalButton(
-                            onClick = onNext,
-                            shape = CircleShape,
-                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                            colors = if (isTurnBanner) {
-                                ButtonDefaults.filledTonalButtonColors(
-                                    containerColor = Color.White.copy(alpha = 0.16f),
-                                    contentColor = Color.White,
-                                )
-                            } else {
-                                ButtonDefaults.filledTonalButtonColors(
-                                    containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                                    contentColor = MaterialTheme.colorScheme.onSurface,
-                                )
-                            },
-                        ) {
-                            Text("Next leg", style = MaterialTheme.typography.labelMedium)
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun LegProgressBar(
-    legCount: Int,
-    currentIndex: Int,
-    activeColor: Color,
-    trackColor: Color,
-    modifier: Modifier = Modifier,
-) {
-    Row(modifier, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        repeat(legCount) { idx ->
-            val color = when {
-                idx < currentIndex -> activeColor.copy(alpha = 0.45f)
-                idx == currentIndex -> activeColor
-                else -> trackColor
-            }
-            Box(Modifier.weight(1f).height(4.dp).clip(CircleShape).background(color))
-        }
-    }
-}
-
-@Composable
-private fun LiveStatusBadge(status: LiveStatus) {
-    val tm = MaterialTheme.trailmixColors
-    val pulse = rememberInfiniteTransition(label = "liveDot")
-    val dotAlpha by pulse.animateFloat(
-        initialValue = 0.35f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(1100), RepeatMode.Reverse),
-        label = "liveDotAlpha",
-    )
-    val (dotColor, textColor) = when {
-        status.cancelled -> MaterialTheme.colorScheme.error to MaterialTheme.colorScheme.error
-        status.late -> tm.warning to MaterialTheme.colorScheme.error
-        status.live -> tm.liveOnTime to tm.liveOnTime
-        else -> tm.mutedInk to MaterialTheme.colorScheme.onSurfaceVariant
-    }
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-        Box(
-            Modifier
-                .size(7.dp)
-                .alpha(if (status.live && !status.cancelled) dotAlpha else 1f)
-                .background(dotColor, CircleShape),
-        )
-        Text(
-            status.text,
-            style = MaterialTheme.typography.labelLarge.tabular(),
-            color = textColor,
-        )
-    }
 }
 
 // Service alert banner: warm amber for detours/delays, crimson for no-service, smooth spring expand
@@ -571,35 +418,6 @@ private fun AlertBanner(alerts: List<LiveAlert>) {
                 Icons.Filled.KeyboardArrowDown,
                 contentDescription = null,
                 modifier = Modifier.size(20.dp).rotate(chevronAngle),
-            )
-        }
-    }
-}
-
-@Composable
-private fun TurnRow(turn: UpcomingTurn, onBanner: Color) {
-    Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(
-            modifier = Modifier.size(50.dp).background(Color.White.copy(alpha = 0.16f), RoundedCornerShape(14.dp)),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                Icons.Filled.KeyboardArrowUp,
-                contentDescription = null,
-                tint = onBanner,
-                modifier = Modifier.size(ARROW_SIZE).rotate(maneuverAngle(turn.step.maneuver)),
-            )
-        }
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(
-                turnDistanceText(turn.metres),
-                style = MaterialTheme.typography.headlineMedium.tabular(),
-                color = onBanner,
-            )
-            Text(
-                turn.step.instruction,
-                style = MaterialTheme.typography.titleMedium,
-                color = onBanner.copy(alpha = 0.92f),
             )
         }
     }

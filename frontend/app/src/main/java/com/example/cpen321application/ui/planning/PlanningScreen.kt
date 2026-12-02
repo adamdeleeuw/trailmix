@@ -184,28 +184,7 @@ private fun EndSearch(planner: PlanningViewModel, search: MapSearchViewModel, en
                         color = MaterialTheme.colorScheme.onSurface,
                     )
                 }
-                planner.myLocation?.let { here ->
-                    Row(
-                        modifier = Modifier
-                            .padding(horizontal = 14.dp, vertical = 4.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .clickable { pickPlace(here) }
-                            .padding(horizontal = 10.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Box(
-                            Modifier
-                                .size(10.dp)
-                                .background(MaterialTheme.trailmixColors.drive, CircleShape),
-                        )
-                        Text(
-                            "Your location",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.trailmixColors.drive,
-                        )
-                    }
-                }
+                planner.myLocation?.let { here -> YourLocationOption(onClick = { pickPlace(here) }) }
                 MapSearchBar(
                     search,
                     onPick = { suggestion ->
@@ -216,6 +195,31 @@ private fun EndSearch(planner: PlanningViewModel, search: MapSearchViewModel, en
                 )
             }
         }
+    }
+}
+
+// the "Your location" shortcut above the search box, shown once the user's location is known
+@Composable
+private fun YourLocationOption(onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .padding(horizontal = 14.dp, vertical = 4.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Box(
+            Modifier
+                .size(10.dp)
+                .background(MaterialTheme.trailmixColors.drive, CircleShape),
+        )
+        Text(
+            "Your location",
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.trailmixColors.drive,
+        )
     }
 }
 
@@ -255,7 +259,6 @@ private fun PlanningMap(planner: PlanningViewModel, top: Dp, bottom: Dp) {
                     width = if (isSelected) SELECTED_WIDTH else OTHER_WIDTH,
                     zIndex = if (isSelected) 1f else 0f,
                     casingAlpha = if (isSelected) 0.9f else 0.5f,
-                    clickable = true,
                     onClick = { planner.select(index) },
                 )
             }

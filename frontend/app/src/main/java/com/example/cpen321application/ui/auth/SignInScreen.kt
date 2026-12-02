@@ -45,52 +45,8 @@ import com.example.cpen321application.ui.theme.trailmixColors
  */
 @Composable
 fun SignInScreen(isSigningIn: Boolean, error: String?, notice: String?, onSignIn: () -> Unit) {
-    val tm = MaterialTheme.trailmixColors
-    val bg = MaterialTheme.colorScheme.background
-    val primary = MaterialTheme.colorScheme.primary
-    val outline = MaterialTheme.colorScheme.outlineVariant
-
-    Box(Modifier.fillMaxSize().background(bg)) {
-        // Subtle architectural transit-line geometry in the upper canvas — clean vector precision, zero clipart
-        Canvas(Modifier.fillMaxWidth().height(340.dp)) {
-            val w = size.width
-            val h = size.height
-
-            // Soft stone transit branch
-            val stonePath = Path().apply {
-                moveTo(-20f, h * 0.72f)
-                cubicTo(w * 0.28f, h * 0.70f, w * 0.42f, h * 0.34f, w * 0.74f, h * 0.30f)
-                lineTo(w + 20f, h * 0.24f)
-            }
-            drawPath(stonePath, color = outline.copy(alpha = 0.7f), style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round))
-
-            // Cobalt drive corridor converging cleanly into the cedar line
-            val drivePath = Path().apply {
-                moveTo(-20f, h * 0.36f)
-                cubicTo(w * 0.24f, h * 0.36f, w * 0.38f, h * 0.56f, w * 0.58f, h * 0.56f)
-                cubicTo(w * 0.74f, h * 0.56f, w * 0.84f, h * 0.44f, w + 20f, h * 0.44f)
-            }
-            drawPath(drivePath, color = tm.drive.copy(alpha = 0.22f), style = Stroke(width = 4.dp.toPx(), cap = StrokeCap.Round))
-
-            // Pacific Cedar main rail
-            val cedarPath = Path().apply {
-                moveTo(w * 0.16f, -20f)
-                cubicTo(w * 0.20f, h * 0.32f, w * 0.44f, h * 0.56f, w * 0.58f, h * 0.56f)
-                lineTo(w * 0.58f, h * 0.88f)
-            }
-            drawPath(cedarPath, color = primary.copy(alpha = 0.26f), style = Stroke(width = 4.dp.toPx(), cap = StrokeCap.Round))
-
-            // Transfer station ring where lines meet
-            val node = Offset(w * 0.58f, h * 0.56f)
-            drawCircle(color = bg, radius = 10.dp.toPx(), center = node)
-            drawCircle(color = primary.copy(alpha = 0.55f), radius = 8.dp.toPx(), center = node, style = Stroke(width = 3.dp.toPx()))
-
-            // Secondary quiet station dot
-            val stop = Offset(w * 0.74f, h * 0.30f)
-            drawCircle(color = bg, radius = 6.dp.toPx(), center = stop)
-            drawCircle(color = tm.drive.copy(alpha = 0.45f), radius = 5.dp.toPx(), center = stop, style = Stroke(width = 2.5.dp.toPx()))
-        }
-
+    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        RouteMotif()
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -99,101 +55,160 @@ fun SignInScreen(isSigningIn: Boolean, error: String?, notice: String?, onSignIn
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
             Spacer(Modifier.height(12.dp))
-
-            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                TrailmixEmblem(Modifier.size(56.dp))
-                Text(
-                    stringResource(R.string.app_name),
-                    style = MaterialTheme.typography.displayLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Text(
-                    "Multimodal commuting solved",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Normal,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Row(
-                    modifier = Modifier.padding(top = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    ModeQuietTag(R.drawable.ic_mode_drive, "Drive", tm.drive)
-                    ModeQuietTag(R.drawable.ic_mode_transit, "Transit", tm.transitFallback)
-                    ModeQuietTag(R.drawable.ic_bicycle, "Bike", tm.bicycle)
-                }
-            }
-
+            BrandHeader()
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 notice?.let {
-                    Surface(
-                        color = MaterialTheme.colorScheme.surface,
-                        shape = RoundedCornerShape(14.dp),
-                        border = BorderStroke(Dp.Hairline, MaterialTheme.colorScheme.outlineVariant),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text(
-                            it,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                        )
-                    }
+                    SignInMessage(
+                        it,
+                        MaterialTheme.colorScheme.surface,
+                        MaterialTheme.colorScheme.onSurfaceVariant,
+                        BorderStroke(Dp.Hairline, MaterialTheme.colorScheme.outlineVariant),
+                    )
                 }
                 error?.let {
-                    Surface(
-                        color = MaterialTheme.colorScheme.errorContainer,
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text(
-                            it,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onErrorContainer,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                        )
-                    }
+                    SignInMessage(it, MaterialTheme.colorScheme.errorContainer, MaterialTheme.colorScheme.onErrorContainer)
                 }
-                Surface(
-                    onClick = onSignIn,
-                    enabled = !isSigningIn,
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.surface,
-                    shadowElevation = 2.dp,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                    modifier = Modifier.fillMaxWidth().height(54.dp),
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        if (isSigningIn) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(20.dp),
-                                strokeWidth = 2.dp,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
-                        } else {
-                            Image(
-                                painter = painterResource(R.drawable.ic_google_g),
-                                contentDescription = null,
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
-                        Text(
-                            "Continue with Google",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                    }
-                }
+                GoogleSignInButton(isSigningIn, onSignIn)
             }
+        }
+    }
+}
+
+// draws the transit-line geometry behind the top of the sign-in screen
+@Composable
+private fun RouteMotif() {
+    val tm = MaterialTheme.trailmixColors
+    val bg = MaterialTheme.colorScheme.background
+    val primary = MaterialTheme.colorScheme.primary
+    val outline = MaterialTheme.colorScheme.outlineVariant
+
+    // Subtle architectural transit-line geometry in the upper canvas — clean vector precision, zero clipart
+    Canvas(Modifier.fillMaxWidth().height(340.dp)) {
+        val w = size.width
+        val h = size.height
+
+        // Soft stone transit branch
+        val stonePath = Path().apply {
+            moveTo(-20f, h * 0.72f)
+            cubicTo(w * 0.28f, h * 0.70f, w * 0.42f, h * 0.34f, w * 0.74f, h * 0.30f)
+            lineTo(w + 20f, h * 0.24f)
+        }
+        drawPath(stonePath, color = outline.copy(alpha = 0.7f), style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round))
+
+        // Cobalt drive corridor converging cleanly into the cedar line
+        val drivePath = Path().apply {
+            moveTo(-20f, h * 0.36f)
+            cubicTo(w * 0.24f, h * 0.36f, w * 0.38f, h * 0.56f, w * 0.58f, h * 0.56f)
+            cubicTo(w * 0.74f, h * 0.56f, w * 0.84f, h * 0.44f, w + 20f, h * 0.44f)
+        }
+        drawPath(drivePath, color = tm.drive.copy(alpha = 0.22f), style = Stroke(width = 4.dp.toPx(), cap = StrokeCap.Round))
+
+        // Pacific Cedar main rail
+        val cedarPath = Path().apply {
+            moveTo(w * 0.16f, -20f)
+            cubicTo(w * 0.20f, h * 0.32f, w * 0.44f, h * 0.56f, w * 0.58f, h * 0.56f)
+            lineTo(w * 0.58f, h * 0.88f)
+        }
+        drawPath(cedarPath, color = primary.copy(alpha = 0.26f), style = Stroke(width = 4.dp.toPx(), cap = StrokeCap.Round))
+
+        // Transfer station ring where lines meet
+        val node = Offset(w * 0.58f, h * 0.56f)
+        drawCircle(color = bg, radius = 10.dp.toPx(), center = node)
+        drawCircle(color = primary.copy(alpha = 0.55f), radius = 8.dp.toPx(), center = node, style = Stroke(width = 3.dp.toPx()))
+
+        // Secondary quiet station dot
+        val stop = Offset(w * 0.74f, h * 0.30f)
+        drawCircle(color = bg, radius = 6.dp.toPx(), center = stop)
+        drawCircle(color = tm.drive.copy(alpha = 0.45f), radius = 5.dp.toPx(), center = stop, style = Stroke(width = 2.5.dp.toPx()))
+    }
+}
+
+// shows the emblem, app name, tagline and the three modes Trailmix plans
+@Composable
+private fun BrandHeader() {
+    val tm = MaterialTheme.trailmixColors
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        TrailmixEmblem(Modifier.size(56.dp))
+        Text(
+            stringResource(R.string.app_name),
+            style = MaterialTheme.typography.displayLarge,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        Text(
+            "Multimodal commuting solved",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Normal,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Row(
+            modifier = Modifier.padding(top = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            ModeQuietTag(R.drawable.ic_mode_drive, "Drive", tm.drive)
+            ModeQuietTag(R.drawable.ic_mode_transit, "Transit", tm.transitFallback)
+            ModeQuietTag(R.drawable.ic_bicycle, "Bike", tm.bicycle)
+        }
+    }
+}
+
+// shows a notice or an error above the sign-in button, in the given colours
+@Composable
+private fun SignInMessage(message: String, container: Color, content: Color, border: BorderStroke? = null) {
+    Surface(
+        color = container,
+        shape = RoundedCornerShape(14.dp),
+        border = border,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Text(
+            message,
+            style = MaterialTheme.typography.bodySmall,
+            color = content,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+        )
+    }
+}
+
+// the "Continue with Google" button, which shows a spinner instead of the logo while signing in
+@Composable
+private fun GoogleSignInButton(isSigningIn: Boolean, onSignIn: () -> Unit) {
+    Surface(
+        onClick = onSignIn,
+        enabled = !isSigningIn,
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.surface,
+        shadowElevation = 2.dp,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier.fillMaxWidth().height(54.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (isSigningIn) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(20.dp),
+                    strokeWidth = 2.dp,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            } else {
+                Image(
+                    painter = painterResource(R.drawable.ic_google_g),
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+            Text(
+                "Continue with Google",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
         }
     }
 }

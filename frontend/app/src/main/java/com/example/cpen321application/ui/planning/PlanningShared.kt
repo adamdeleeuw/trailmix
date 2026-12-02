@@ -95,11 +95,11 @@ internal fun CasedPolyline(
     zIndex: Float = 0f,
     pattern: List<PatternItem>? = null,
     casingAlpha: Float = 0.85f,
-    clickable: Boolean = false,
-    onClick: () -> Unit = {},
+    onClick: (() -> Unit)? = null, // null leaves the line untappable
 ) {
     if (points.size < 2) return
     val casingColor = MaterialTheme.trailmixColors.mapCasing.copy(alpha = casingAlpha * color.alpha)
+    val clickable = onClick != null
     if (pattern == null) {
         Polyline(
             points = points,
@@ -110,7 +110,7 @@ internal fun CasedPolyline(
             jointType = JointType.ROUND,
             zIndex = zIndex - 0.1f,
             clickable = clickable,
-            onClick = { onClick() },
+            onClick = { onClick?.invoke() },
         )
     }
     Polyline(
@@ -123,7 +123,7 @@ internal fun CasedPolyline(
         jointType = JointType.ROUND,
         zIndex = zIndex,
         clickable = clickable,
-        onClick = { onClick() },
+        onClick = { onClick?.invoke() },
     )
 }
 

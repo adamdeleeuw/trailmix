@@ -102,30 +102,37 @@ fun timelineRows(route: RouteOption, arriveBy: Instant?, zone: ZoneId = ZoneId.s
                     leg.from.location,
                 )
             }
-            TripMode.TRANSIT -> {
-                val line = leg.transitLines.firstOrNull()
-                rows += TimelineRow(RowKind.BOARD, line?.badgeName ?: "Transit", boardDetail(leg), clockText(leg.departAt, zone), leg.from.location, line?.colour)
-                rows += TimelineRow(
-                    RowKind.ALIGHT,
-                    "Get off at ${line?.arrivalStop ?: leg.to.label}",
-                    null,
-                    clockText(leg.arriveAt, zone),
-                    leg.to.location,
-                    line?.colour,
-                )
-                val bike = nextRide(legs, i)?.takeIf { it.mode == TripMode.BICYCLE }
-                if (bike != null && bikeAboard) {
-                    // off the bus or train where this ride ends
-                    rows += TimelineRow(RowKind.BICYCLE_TRANSFER, "Take bike off at ${leg.to.label}", null, clockText(leg.arriveAt, zone), leg.to.location)
-                } else if (bike != null) {
-                    // where it was locked, which a walk may separate from the stop
-                    rows += TimelineRow(RowKind.BICYCLE_TRANSFER, "Pick up bike at ${bike.from.label}", null, clockText(bike.departAt, zone), bike.from.location)
-                }
-            }
+            TripMode.TRANSIT -> rows += transitRows(legs, i, bikeAboard, zone)
         }
     }
     val arrival = lateText(route, arriveBy, zone) ?: punctualityText(route, arriveBy)
     rows += TimelineRow(RowKind.ARRIVE, "Arrive at ${legs.last().to.label}", arrival, clockText(route.arriveAt, zone), legs.last().to.location)
+    return rows
+}
+
+// the board and get-off rows of the transit leg at [i], then what happens to the bike if one is ridden next
+private fun transitRows(legs: List<PlanLeg>, i: Int, bikeAboard: Boolean, zone: ZoneId): List<TimelineRow> {
+    val leg = legs[i]
+    val line = leg.transitLines.firstOrNull()
+    val rows = mutableListOf(
+        TimelineRow(RowKind.BOARD, line?.badgeName ?: "Transit", boardDetail(leg), clockText(leg.departAt, zone), leg.from.location, line?.colour),
+        TimelineRow(
+            RowKind.ALIGHT,
+            "Get off at ${line?.arrivalStop ?: leg.to.label}",
+            null,
+            clockText(leg.arriveAt, zone),
+            leg.to.location,
+            line?.colour,
+        ),
+    )
+    val bike = nextRide(legs, i)?.takeIf { it.mode == TripMode.BICYCLE }
+    if (bike != null && bikeAboard) {
+        // off the bus or train where this ride ends
+        rows += TimelineRow(RowKind.BICYCLE_TRANSFER, "Take bike off at ${leg.to.label}", null, clockText(leg.arriveAt, zone), leg.to.location)
+    } else if (bike != null) {
+        // where it was locked, which a walk may separate from the stop
+        rows += TimelineRow(RowKind.BICYCLE_TRANSFER, "Pick up bike at ${bike.from.label}", null, clockText(bike.departAt, zone), bike.from.location)
+    }
     return rows
 }
 

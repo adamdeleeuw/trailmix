@@ -232,9 +232,9 @@ private fun LegLine(leg: PlanLeg) {
 internal fun BicycleLegMarkers(route: RouteOption) {
     if (route.legs.none { it.mode == TripMode.BICYCLE }) return
     val icon = rememberBicycleMarkerIcon()
-    route.legs.forEachIndexed { index, leg ->
+    for ((index, leg) in route.legs.withIndex()) {
         if (leg.mode == TripMode.BICYCLE) {
-            val location = bicycleMarkerLocation(route, index) ?: return@forEachIndexed
+            val location = bicycleMarkerLocation(route, index) ?: continue
             key(index) {
                 Marker(
                     state = remember(index, location) { MarkerState(location) },
@@ -359,12 +359,8 @@ private fun PreviewPanel(
                     val next = rows.getOrNull(index + 1)
                     TimelineItem(
                         row = row,
-                        showTopLine = prev != null,
-                        showBottomLine = next != null,
-                        topLineColor = prev?.let { connectorColor(it, row) },
-                        bottomLineColor = next?.let { connectorColor(row, it) },
-                        topDotted = prev?.kind == RowKind.WALK || (row.kind == RowKind.WALK && prev != null),
-                        bottomDotted = row.kind == RowKind.WALK || next?.kind == RowKind.WALK,
+                        top = prev?.let { connector(it, row) },
+                        bottom = next?.let { connector(row, it) },
                         onClick = { onRow(row) },
                     )
                 }
@@ -374,6 +370,10 @@ private fun PreviewPanel(
         }
     }
 }
+
+// the rail between two neighbouring rows, dotted when either end is a walk
+private fun connector(from: TimelineRow, to: TimelineRow) =
+    RailSegment(connectorColor(from, to), dotted = from.kind == RowKind.WALK || to.kind == RowKind.WALK)
 
 private fun connectorColor(from: TimelineRow, to: TimelineRow): Color = when {
     from.kind == RowKind.BOARD -> lineColour(from.colour)
@@ -441,18 +441,12 @@ private fun Summary(route: RouteOption, arriveBy: Instant?, label: String?) {
     }
 }
 
+/** The half of a timeline row's rail above or below its marker. */
+internal data class RailSegment(val color: Color, val dotted: Boolean)
+
 // One row of the connected vertical timeline: tabular clock time, continuous rail + marker, and step details
 @Composable
-internal fun TimelineItem(
-    row: TimelineRow,
-    showTopLine: Boolean = false,
-    showBottomLine: Boolean = false,
-    topLineColor: Color? = null,
-    bottomLineColor: Color? = null,
-    topDotted: Boolean = false,
-    bottomDotted: Boolean = false,
-    onClick: () -> Unit,
-) {
+internal fun TimelineItem(row: TimelineRow, top: RailSegment? = null, bottom: RailSegment? = null, onClick: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -472,28 +466,12 @@ internal fun TimelineItem(
             modifier = Modifier.width(24.dp).fillMaxHeight(),
             contentAlignment = Alignment.Center,
         ) {
-            if (showTopLine || showBottomLine) {
+            if (top != null || bottom != null) {
                 Canvas(Modifier.fillMaxSize()) {
                     val cx = size.width / 2f
                     val cy = size.height / 2f
-                    if (showTopLine) {
-                        drawRailSegment(
-                            x = cx,
-                            startY = 0f,
-                            endY = cy,
-                            color = topLineColor ?: WALK_GREY,
-                            dotted = topDotted,
-                        )
-                    }
-                    if (showBottomLine) {
-                        drawRailSegment(
-                            x = cx,
-                            startY = cy,
-                            endY = size.height,
-                            color = bottomLineColor ?: WALK_GREY,
-                            dotted = bottomDotted,
-                        )
-                    }
+                    top?.let { drawRailSegment(x = cx, startY = 0f, endY = cy, color = it.color, dotted = it.dotted) }
+                    bottom?.let { drawRailSegment(x = cx, startY = cy, endY = size.height, color = it.color, dotted = it.dotted) }
                 }
             }
             RowMarker(row)

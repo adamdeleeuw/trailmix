@@ -83,12 +83,6 @@ internal fun TripTotalsHeader(trips: List<Trip>) {
         EmptyStateCard("No completed trips in this period.")
         return
     }
-    val tm = MaterialTheme.trailmixColors
-    val savingsColor = when {
-        totals.savedVsDrivingCents > 0 -> tm.savings
-        totals.savedVsDrivingCents < 0 -> MaterialTheme.colorScheme.error
-        else -> MaterialTheme.colorScheme.onSurface
-    }
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
@@ -104,49 +98,68 @@ internal fun TripTotalsHeader(trips: List<Trip>) {
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
             )
             HorizontalDivider(thickness = Dp.Hairline, color = MaterialTheme.colorScheme.outlineVariant)
-            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-                MetricCell(
-                    label = "Cost",
-                    value = formatCents(totals.costCents),
-                    detail = "Fuel ${formatCents(totals.fuelCents)} \u00B7 Parking ${formatCents(totals.parkingCents)} \u00B7 Fares ${formatCents(totals.fareCents)}",
-                    modifier = Modifier.weight(1f),
-                )
-                VerticalDivider(
-                    modifier = Modifier.fillMaxHeight(),
-                    thickness = Dp.Hairline,
-                    color = MaterialTheme.colorScheme.outlineVariant,
-                )
-                MetricCell(
-                    label = "Saved vs driving",
-                    value = formatCents(totals.savedVsDrivingCents),
-                    valueColor = savingsColor,
-                    detail = if (totals.savedVsDrivingCents >= 0) "vs driving alone" else "more than driving",
-                    modifier = Modifier.weight(1f),
-                )
-            }
+            CostMetrics(totals)
             HorizontalDivider(thickness = Dp.Hairline, color = MaterialTheme.colorScheme.outlineVariant)
-            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-                val waiting = "Waiting ${formatDuration(totals.waitingSeconds)}"
-                MetricCell(
-                    label = "Time",
-                    value = formatDuration(totals.durationSeconds),
-                    detail = (byMode(totals.durationByMode, ::formatDuration) + waiting).joinToString(" \u00B7 "),
-                    modifier = Modifier.weight(1f),
-                )
-                VerticalDivider(
-                    modifier = Modifier.fillMaxHeight(),
-                    thickness = Dp.Hairline,
-                    color = MaterialTheme.colorScheme.outlineVariant,
-                )
-                MetricCell(
-                    label = "Distance",
-                    value = formatKm(totals.distanceMeters),
-                    detail = byMode(totals.distanceByMode, ::formatKm).joinToString(" \u00B7 ").ifEmpty { "\u2014" },
-                    modifier = Modifier.weight(1f),
-                )
-            }
+            TimeMetrics(totals)
         }
     }
+}
+
+// shows the period's cost split into fuel, parking and fares, beside what it saved compared with driving
+@Composable
+private fun CostMetrics(totals: TripTotals) {
+    val savingsColor = when {
+        totals.savedVsDrivingCents > 0 -> MaterialTheme.trailmixColors.savings
+        totals.savedVsDrivingCents < 0 -> MaterialTheme.colorScheme.error
+        else -> MaterialTheme.colorScheme.onSurface
+    }
+    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+        MetricCell(
+            label = "Cost",
+            value = formatCents(totals.costCents),
+            detail = "Fuel ${formatCents(totals.fuelCents)} \u00B7 Parking ${formatCents(totals.parkingCents)} \u00B7 Fares ${formatCents(totals.fareCents)}",
+            modifier = Modifier.weight(1f),
+        )
+        MetricDivider()
+        MetricCell(
+            label = "Saved vs driving",
+            value = formatCents(totals.savedVsDrivingCents),
+            valueColor = savingsColor,
+            detail = if (totals.savedVsDrivingCents >= 0) "vs driving alone" else "more than driving",
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+// shows the period's time split by mode and waiting, beside its distance split by mode
+@Composable
+private fun TimeMetrics(totals: TripTotals) {
+    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+        val waiting = "Waiting ${formatDuration(totals.waitingSeconds)}"
+        MetricCell(
+            label = "Time",
+            value = formatDuration(totals.durationSeconds),
+            detail = (byMode(totals.durationByMode, ::formatDuration) + waiting).joinToString(" \u00B7 "),
+            modifier = Modifier.weight(1f),
+        )
+        MetricDivider()
+        MetricCell(
+            label = "Distance",
+            value = formatKm(totals.distanceMeters),
+            detail = byMode(totals.distanceByMode, ::formatKm).joinToString(" \u00B7 ").ifEmpty { "\u2014" },
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+// separates the two metric cells of a row
+@Composable
+private fun MetricDivider() {
+    VerticalDivider(
+        modifier = Modifier.fillMaxHeight(),
+        thickness = Dp.Hairline,
+        color = MaterialTheme.colorScheme.outlineVariant,
+    )
 }
 
 @Composable
