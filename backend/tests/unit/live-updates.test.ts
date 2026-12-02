@@ -110,7 +110,8 @@ describe('buildLiveUpdate', () => {
   // Expected output: the leg is cancelled, since the transfer isn't coming
   test('marks a leg whose transfer run is cancelled', () => {
     const transferAt = new Date(departAt.getTime() + 20 * 60_000);
-    const firstLeg = legs[0] as Leg;
+    const firstLeg = legs[0];
+    if (firstLeg === undefined) throw new Error('Expected a first leg in the test fixture');
     const withTransfer: Leg = { ...firstLeg, transitLines: [bus99Line(departAt), bus99Line(transferAt)] };
     const feed = decodeFeed(bus99Feed(nowSeconds, departAt, 0));
     const transferRun = decodeFeed(bus99Feed(nowSeconds, transferAt, 0)).entities[0];
@@ -131,7 +132,8 @@ describe('buildLiveUpdate', () => {
   //                  the second leg is unmatched
   test('moves the scheduled arrival when the last line has no prediction', () => {
     const transfer = { ...bus99Line(departAt), shortName: 'X99', name: 'Not a route' };
-    const firstLeg = legs[0] as Leg;
+    const firstLeg = legs[0];
+    if (firstLeg === undefined) throw new Error('Expected a first leg in the test fixture');
     const twoLines: Leg = { ...firstLeg, transitLines: [bus99Line(departAt), transfer] };
     const untimed: Leg = { ...firstLeg, departAt: null, transitLines: [{ ...bus99Line(departAt), departAt: null }] };
 

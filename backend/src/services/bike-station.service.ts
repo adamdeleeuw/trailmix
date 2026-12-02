@@ -221,7 +221,7 @@ function cachedNearbyStations(center: PlannerPlace, radiusMeters: number): Promi
   const result = fetchNearbyStations(center, radiusMeters);
   placesCache.set(key, { expiresAt: Date.now() + GOOGLE_PLACES_CACHE_TTL_MS, result });
   if (placesCache.size > GOOGLE_PLACES_CACHE_MAX_ENTRIES) {
-    const oldestKey = placesCache.keys().next().value;
+    const [oldestKey] = placesCache.keys(); // a Map iterates in insertion order, so the first key is the oldest
     if (oldestKey !== undefined) placesCache.delete(oldestKey);
   }
   void result.catch(() => {
