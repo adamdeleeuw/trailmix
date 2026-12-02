@@ -6,6 +6,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.cpen321application.data.HttpException
+import com.example.cpen321application.data.CancellationProgress
 import com.example.cpen321application.data.RouteOption
 import com.example.cpen321application.data.SessionStore
 import com.example.cpen321application.data.TRIP_ALREADY_ACTIVE_ERROR
@@ -105,9 +106,9 @@ class TripHistoryViewModel(private val api: TripApi, private val store: SessionS
         start(onUnauthorized) { token -> api.changeTripStatus(token, trip.id, TripStatus.ACTIVE, Instant.now()) }
 
     /** Ends the active trip now, as completed (counted in the totals) or cancelled (kept for the record). */
-    fun end(trip: Trip, completed: Boolean, onUnauthorized: () -> Unit) = change(onUnauthorized) { token ->
+    fun end(trip: Trip, completed: Boolean, onUnauthorized: () -> Unit, progress: CancellationProgress? = null) = change(onUnauthorized) { token ->
         val status = if (completed) TripStatus.COMPLETED else TripStatus.CANCELLED
-        val ended = api.changeTripStatus(token, trip.id, status, Instant.now())
+        val ended = api.changeTripStatus(token, trip.id, status, Instant.now(), progress)
         put(ended)
         if (completed) finishedTrip = ended
         if (completed) TRIP_ENDED else TRIP_CANCELLED

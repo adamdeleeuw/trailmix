@@ -25,6 +25,12 @@ export interface StopLocation {
   lng: number;
 }
 
+/** Navigation's estimated current leg and last known location when a trip was cancelled. */
+export interface CancellationProgress {
+  currentLegIndex: number;
+  endLocation: StopLocation | null;
+}
+
 /** A transit line used by a trip leg. */
 export interface TransitLine {
   name: string; // route or line name
@@ -94,6 +100,7 @@ export interface Trip {
   plannedEnd: Date | null; // the route's arriveAt
   actualStart: Date | null; // set by the server when the trip starts
   actualEnd: Date | null; // set by the server when the trip ends
+  cancellationProgress: CancellationProgress | null;
   tripDate: Date; // date of the commute
   seeded: boolean; // whether the trip was generated as demo data
   createdAt: Date;
@@ -116,6 +123,7 @@ export type NewTrip = Pick<
 export interface TripStatusChange {
   status: 'ACTIVE' | 'COMPLETED' | 'CANCELLED';
   at: Date; // becomes actualStart when starting, actualEnd when ending
+  cancellationProgress?: CancellationProgress;
 }
 
 /** The trip fields the app is allowed to see. */
@@ -137,6 +145,7 @@ export interface TripResponse {
   plannedEnd: Date | null;
   actualStart: Date | null;
   actualEnd: Date | null;
+  cancellationProgress: CancellationProgress | null;
   tripDate: Date;
 }
 
@@ -157,6 +166,14 @@ const stopLocationSchema = new Schema<StopLocation>(
   {
     lat: { type: Number, required: true, min: -90, max: 90 },
     lng: { type: Number, required: true, min: -180, max: 180 },
+  },
+  { _id: false },
+);
+
+const cancellationProgressSchema = new Schema<CancellationProgress>(
+  {
+    currentLegIndex: { type: Number, required: true, min: 0, validate: Number.isInteger },
+    endLocation: { type: stopLocationSchema, default: null },
   },
   { _id: false },
 );
@@ -243,6 +260,7 @@ const tripSchema = new Schema<Trip>(
     plannedEnd: { type: Date, default: null },
     actualStart: { type: Date, default: null },
     actualEnd: { type: Date, default: null },
+    cancellationProgress: { type: cancellationProgressSchema, default: null },
     tripDate: { type: Date, required: true, default: Date.now },
     seeded: { type: Boolean, required: true, default: false },
   },
@@ -302,6 +320,7 @@ export function toTripResponse(trip: Trip): TripResponse {
     plannedEnd: trip.plannedEnd,
     actualStart: trip.actualStart,
     actualEnd: trip.actualEnd,
+    cancellationProgress: trip.cancellationProgress,
     tripDate: trip.tripDate,
   };
 }

@@ -84,6 +84,7 @@ import com.google.android.gms.maps.model.BitmapDescriptorFactory
 import com.google.android.gms.maps.model.CameraPosition
 import com.google.android.gms.maps.model.Dot
 import com.google.android.gms.maps.model.Gap
+import com.google.android.gms.maps.model.LatLng
 import com.google.maps.android.compose.GoogleMap
 import com.google.maps.android.compose.MapUiSettings
 import com.google.maps.android.compose.Marker
@@ -137,6 +138,7 @@ fun RoutePreview(
     label: String?,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    endLocation: LatLng? = null,
     buttons: @Composable RowScope.() -> Unit,
 ) {
     val camera = rememberCameraPositionState { position = CameraPosition.fromLatLngZoom(VANCOUVER, 12f) }
@@ -149,7 +151,7 @@ fun RoutePreview(
     DisposableEffect(snackbarLift) { onDispose { snackbarLift?.value = 0.dp } }
 
     Box(modifier.fillMaxSize()) {
-        PreviewMap(route, camera, bottom)
+        PreviewMap(route, camera, bottom, endLocation = endLocation)
         MapStatusBarScrim(Modifier.align(Alignment.TopCenter))
         Surface(
             onClick = onBack,
@@ -181,11 +183,11 @@ fun RoutePreview(
 }
 
 @Composable
-private fun PreviewMap(route: RouteOption, camera: com.google.maps.android.compose.CameraPositionState, bottom: Dp) {
+private fun PreviewMap(route: RouteOption, camera: com.google.maps.android.compose.CameraPositionState, bottom: Dp, endLocation: LatLng?) {
     var loaded by remember { mutableStateOf(false) }
     val mapProperties = rememberTrailmixMapProperties()
-    LaunchedEffect(route, loaded) {
-        if (loaded) camera.showAll(routePoints(route), ROUTE_PADDING_PX)
+    LaunchedEffect(route, loaded, endLocation) {
+        if (loaded) camera.showAll(routePoints(route) + listOfNotNull(endLocation), ROUTE_PADDING_PX)
     }
     GoogleMap(
         modifier = Modifier.fillMaxSize(),
@@ -200,6 +202,14 @@ private fun PreviewMap(route: RouteOption, camera: com.google.maps.android.compo
         }
         PreviewMarkers(route)
         BicycleLegMarkers(route)
+        endLocation?.let {
+            Marker(
+                state = remember(it) { MarkerState(it) },
+                title = "Last known location when trip ended",
+                icon = BitmapDescriptorFactory.defaultMarker(BitmapDescriptorFactory.HUE_AZURE),
+                zIndex = 3f,
+            )
+        }
     }
 }
 

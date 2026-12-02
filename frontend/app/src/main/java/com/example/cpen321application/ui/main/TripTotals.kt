@@ -173,4 +173,4 @@ internal fun Detail(text: String) {
 private fun byMode(amounts: Map<String, Long>, format: (Long) -> String) =
     amounts.toSortedMap().map { (mode, amount) -> "${mode.toModeLabel()} ${format(amount)}" }
 
-private fun formatKm(meters: Long) = String.format(Locale.getDefault(), "%.1f km", meters / METERS_PER_KM)
+internal fun formatKm(meters: Long) = String.format(Locale.getDefault(), "%.1f km", meters / METERS_PER_KM)

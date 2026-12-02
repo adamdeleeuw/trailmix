@@ -77,6 +77,9 @@ data class TripPlace(val label: String)
 /** Where a saved trip is in its life. The names match the backend's `status` values. */
 enum class TripStatus { PLANNED, ACTIVE, COMPLETED, CANCELLED }
 
+/** Navigation's estimated current leg and last known location when a trip was cancelled. */
+data class CancellationProgress(val currentLegIndex: Int, val endLocation: LatLng?)
+
 /** A leg of a saved trip. Trips saved before CP2 have no leg times. */
 data class TripLeg(
     val mode: String, // "DRIVE", "TRANSIT" or "WALK"
@@ -112,6 +115,7 @@ data class Trip(
     val actualStart: Instant? = null,
     val actualEnd: Instant? = null,
     val route: RouteOption? = null,
+    val cancellationProgress: CancellationProgress? = null,
 )
 
 /** The last gas price a user saved, and when the backend saved it. */
@@ -208,7 +212,9 @@ interface TripApi {
      * make a second active trip, another 409 when the trip's status can't move to [status], and a
      * 404 when the user has no such trip.
      */
-    suspend fun changeTripStatus(sessionToken: String, id: String, status: TripStatus, at: Instant): Trip
+    suspend fun changeTripStatus(
+        sessionToken: String, id: String, status: TripStatus, at: Instant, cancellationProgress: CancellationProgress? = null,
+    ): Trip
 
     /** Deletes a planned trip. Throws a 409 [HttpException] if it isn't planned, and a 404 if it's gone. */
     suspend fun deleteTrip(sessionToken: String, id: String)
@@ -295,9 +301,10 @@ object BackendApi : AuthApi, ProfileApi, AccountApi, TripApi, LiveUpdateApi, Par
     }
 
     // milliseconds, since that's all a JavaScript date keeps
-    override suspend fun changeTripStatus(sessionToken: String, id: String, status: TripStatus, at: Instant): Trip {
-        val timeKey = if (status == TripStatus.ACTIVE) "actualStart" else "actualEnd"
-        val body = JSONObject().put("status", status.name).put(timeKey, at.truncatedTo(ChronoUnit.MILLIS).toString())
+    override suspend fun changeTripStatus(
+        sessionToken: String, id: String, status: TripStatus, at: Instant, cancellationProgress: CancellationProgress?,
+    ): Trip {
+        val body = tripStatusChangeBody(status, at, cancellationProgress)
         return request("PATCH", "$TRIPS_PATH/${encodePathSegment(id)}", sessionToken, body) {
             it.getJSONObject("trip").toTrip()
         }
@@ -526,7 +533,7 @@ private fun JSONObject.toTrips(): List<Trip> {
 }
 
 // a trip from the trip endpoints, keeping only the fields the History tab uses
-private fun JSONObject.toTrip(): Trip {
+internal fun JSONObject.toTrip(): Trip {
     val legs = getJSONArray("legs")
     val costs = getJSONObject("costBreakdown")
     return Trip(
@@ -546,7 +553,24 @@ private fun JSONObject.toTrip(): Trip {
         actualStart = stringOrNull("actualStart")?.let(Instant::parse),
         actualEnd = stringOrNull("actualEnd")?.let(Instant::parse),
         route = toSavedRoute(),
+        cancellationProgress = optJSONObject("cancellationProgress")?.let { progress ->
+            val location = progress.optJSONObject("endLocation")
+            CancellationProgress(
+                currentLegIndex = progress.getInt("currentLegIndex"),
+                endLocation = location?.let { LatLng(it.getDouble("lat"), it.getDouble("lng")) },
+            )
+        },
     )
+}
+
+internal fun tripStatusChangeBody(status: TripStatus, at: Instant, progress: CancellationProgress?): JSONObject {
+    val timeKey = if (status == TripStatus.ACTIVE) "actualStart" else "actualEnd"
+    val body = JSONObject().put("status", status.name).put(timeKey, at.truncatedTo(ChronoUnit.MILLIS).toString())
+    progress?.let {
+        body.put("cancellationProgress", JSONObject().put("currentLegIndex", it.currentLegIndex)
+            .put("endLocation", it.endLocation?.toJson() ?: JSONObject.NULL))
+    }
+    return body
 }
 
 // a leg of a saved trip, where trips saved before CP2 may have no distance and have no times

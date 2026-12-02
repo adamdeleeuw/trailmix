@@ -83,6 +83,7 @@ import com.example.cpen321application.data.LiveUpdate
 import com.example.cpen321application.data.PlanLeg
 import com.example.cpen321application.data.RouteOption
 import com.example.cpen321application.data.Trip
+import com.example.cpen321application.data.CancellationProgress
 import com.example.cpen321application.data.TripMode
 import com.example.cpen321application.data.hasLocationPermission
 import com.example.cpen321application.data.locationUpdates
@@ -233,7 +234,7 @@ private fun ActiveTrip(trips: TripHistoryViewModel, live: LiveUpdatesViewModel, 
         EndEarlyDialog(
             onConfirm = {
                 confirmingEarly = false
-                end(false)
+                trips.end(trip, completed = false, onUnauthorized, CancellationProgress(legIndex, here))
             },
             onDismiss = { confirmingEarly = false },
         )

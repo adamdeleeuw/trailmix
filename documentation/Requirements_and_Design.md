@@ -194,7 +194,7 @@ The Planner schedules each route backward from an optional arrive-by time, price
 - 4a. GPS puts the user in the wrong place.
     - 4a1. The user taps **Next leg** to move on by hand.
 - 5a. The user taps **End** away from the destination.
-    - 5a1. The app asks "End trip early?". **End trip** cancels the trip, so it isn't counted in the totals, and **Keep going** returns to Navigation.
+    - 5a1. The app asks "End trip early?". **End trip** cancels the trip, so it isn't counted in the totals, and saves the estimated current leg and last known location. History shows these as estimates and marks the location on the trip's route preview. **Keep going** returns to Navigation.
 - 6a. TransLink's live data isn't available.
     - 6a1. The app shows the scheduled times and "Scheduled times, not live".
 
@@ -351,7 +351,7 @@ Every request except sign-in first passes Auth's `requireSession`, which finds t
            - **Purpose**: Gets the user's trips, newest first, for History and Navigation.
        2. `POST /api/users/me/trips { option, status, arriveBy?, actualStart? }` → `201 { trip }`
            - **Purpose**: Saves a route from Trip Preview as a `PLANNED` trip (Save for later) or an `ACTIVE` one (Start). Returns `409` if the user already has an active trip.
-       3. `PATCH /api/users/me/trips/:id { status, actualStart?, actualEnd? }` → `{ trip }`
+       3. `PATCH /api/users/me/trips/:id { status, actualStart?, actualEnd?, cancellationProgress? }` → `{ trip }`
            - **Purpose**: Starts a planned trip (`ACTIVE`), or ends the active one as `COMPLETED` or `CANCELLED`. Returns `409` if the trip can't move to that status, or starting it would make a second active trip.
        4. `DELETE /api/users/me/trips/:id` → `204 No Content`
            - **Purpose**: Deletes a planned trip. Started and finished trips can't be deleted, so they stay in the totals.
@@ -376,7 +376,8 @@ Every request except sign-in first passes Auth's `requireSession`, which finds t
         - `costVsTime` is an integer from 0 to 100 (default 50), `defaultModes` is a non-empty subset of `DRIVE`, `TRANSIT` and `BICYCLE` (default all three), and `maxWalkMinutes` is the longest single walk a planned route may have, from 1 to 60 minutes (default 10). `GET /api/users/me` returns all three preferences, and `PUT /api/users/me/planning-preferences` saves them.
         - Deleting an account (`DELETE /api/users/me`) removes the user document, and with it the parking spots, first, then every trip and every session for that `userId`, so the trip history is gone and every device the user was signed in on is signed out. Signing in again with the same Google account creates a new, empty account.
         - The car makes and models the questionnaire offers come from `backend/src/data/vehicles.json`, a hand-picked list in the repo loaded once at startup, not from the database.
-    - **`trips` collection**: one document per saved trip, with `userId`, `status`, `origin`, `destination`, `transferPoints`, `legs`, `totalDurationSeconds`, `totalDistanceMeters`, `totalCostCents`, `costBreakdown`, `costEstimated`, `baselineDriveCostCents`, `arriveBy`, `plannedStart`, `plannedEnd`, `actualStart`, `actualEnd`, `tripDate`, `seeded`, `createdAt`, and `updatedAt`.
+    - **`trips` collection**: one document per saved trip, with `userId`, `status`, `origin`, `destination`, `transferPoints`, `legs`, `totalDurationSeconds`, `totalDistanceMeters`, `totalCostCents`, `costBreakdown`, `costEstimated`, `baselineDriveCostCents`, `arriveBy`, `plannedStart`, `plannedEnd`, `actualStart`, `actualEnd`, `cancellationProgress`, `tripDate`, `seeded`, `createdAt`, and `updatedAt`.
+        - `cancellationProgress` is optional and contains a zero-based estimated `currentLegIndex` and nullable last known `endLocation` (`lat`, `lng`). The index is navigation's current leg, not proof of travel; the location can be stale. Older trips and cancellations made outside Navigation have no progress.
         - `status` is `PLANNED` (saved for later), `ACTIVE` (being travelled), `COMPLETED` or `CANCELLED`. A trip can only move from `PLANNED` to `ACTIVE`, and from `ACTIVE` to `COMPLETED` or `CANCELLED`, and only `PLANNED` trips can be deleted. The server sets `actualStart` and `tripDate` when a trip starts and `actualEnd` when it ends, and a trip can't end before it started. The current status is part of each change's update filter, so two changes at once can't both win.
         - Each place has a `label`, `lat`, `lng`, and optional `placeId`. `transferPoints` holds the parking spot of a Drive → Transit trip, and is empty otherwise.
         - Each leg has a `mode` (`DRIVE`, `TRANSIT`, `BICYCLE` or `WALK`), its `from` and `to` places, `departAt` and `arriveAt`, `durationSeconds`, `distanceMeters`, `costCents`, an encoded `polyline`, the `transitLines` it rides (each with its name, short name such as "99", vehicle, colour, headsign, stops and stop count), and turn-by-turn `steps`, which Navigation shows.
@@ -669,7 +670,7 @@ sequenceDiagram
             else taps End away from the destination
                 App-->>User: "End trip early?"
                 alt tap "End trip"
-                    App->>Trips: PATCH /api/users/me/trips/:id { status: CANCELLED, actualEnd }
+                    App->>Trips: PATCH /api/users/me/trips/:id { status: CANCELLED, actualEnd, cancellationProgress }
                     Trips->>DB: trips.findOneAndUpdate({ _id, userId, status: ACTIVE })
                     Trips-->>App: 200 { trip }
                 else tap "Keep going"

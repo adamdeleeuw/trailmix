@@ -2,6 +2,7 @@ import request from 'supertest';
 
 import { createApp } from '../../src/app';
 import { TripModel, type Trip } from '../../src/models/trip.model';
+import { isSealed } from '../../src/services/field-crypto';
 import { bearer, createSignedInUser } from '../helpers/auth';
 import { useTestDatabase } from '../helpers/db';
 import { createTrip } from '../helpers/trips';
@@ -72,6 +73,76 @@ describe('Unmocked: PATCH /api/users/me/trips/:id', () => {
     const endedAt = Date.parse(String(response.body.trip.actualEnd));
     expect(endedAt).toBeGreaterThanOrEqual(before);
     expect(endedAt).toBeLessThanOrEqual(Date.now());
+  });
+
+  test('Cancellation saves encrypted progress and returns it in history', async () => {
+    const { user, token } = await createSignedInUser();
+    const template = await createTrip(user._id, { status: 'PLANNED' });
+    const leg = template.legs[0];
+    if (leg === undefined) throw new Error('Trip fixture has no leg');
+    const trip = await createTrip(user._id, {
+      status: 'ACTIVE',
+      actualStart: STARTED_AT,
+      legs: [leg, leg],
+      totalDistanceMeters: leg.distanceMeters * 2,
+      totalCostCents: leg.costCents * 2,
+      costBreakdown: { fuelCents: leg.costCents * 2, parkingCents: 0, fareCents: 0 },
+    });
+    const cancellationProgress = { currentLegIndex: 1, endLocation: { lat: 49.2, lng: -123.1 } };
+
+    const response = await request(createApp()).patch(`${PATH}/${trip._id.toString()}`)
+      .set('Authorization', bearer(token)).send({ status: 'CANCELLED', actualEnd: ENDED_AT, cancellationProgress });
+
+    expect(response.status).toBe(200);
+    expect(response.body.trip).toMatchObject({ status: 'CANCELLED', actualEnd: ENDED_AT, cancellationProgress });
+    const stored = await TripModel.collection.findOne({ _id: trip._id });
+    expect(isSealed(stored?.cancellationProgress)).toBe(true);
+    const history = await request(createApp()).get(PATH).set('Authorization', bearer(token));
+    expect(history.body.trips.find((item: { id: string }) => item.id === trip._id.toString()).cancellationProgress)
+      .toStrictEqual(cancellationProgress);
+  });
+
+  test('Cancellation can record the leg without an available location', async () => {
+    const { user, token } = await createSignedInUser();
+    const trip = await createTrip(user._id, { status: 'ACTIVE', actualStart: STARTED_AT });
+    const response = await request(createApp()).patch(`${PATH}/${trip._id.toString()}`)
+      .set('Authorization', bearer(token))
+      .send({ status: 'CANCELLED', cancellationProgress: { currentLegIndex: 0, endLocation: null } });
+
+    expect(response.status).toBe(200);
+    expect(response.body.trip.cancellationProgress).toStrictEqual({ currentLegIndex: 0, endLocation: null });
+  });
+
+  test('Invalid cancellation progress is rejected without ending the trip', async () => {
+    const { user, token } = await createSignedInUser();
+    const trip = await createTrip(user._id, { status: 'ACTIVE', actualStart: STARTED_AT });
+    const invalid = [
+      { status: 'CANCELLED', cancellationProgress: { currentLegIndex: -1, endLocation: null } },
+      { status: 'CANCELLED', cancellationProgress: { currentLegIndex: 1, endLocation: null } },
+      { status: 'CANCELLED', cancellationProgress: { currentLegIndex: 0, endLocation: { lat: 91, lng: 0 } } },
+      { status: 'COMPLETED', cancellationProgress: { currentLegIndex: 0, endLocation: null } },
+    ];
+    for (const body of invalid) {
+      const response = await request(createApp()).patch(`${PATH}/${trip._id.toString()}`)
+        .set('Authorization', bearer(token)).send(body);
+      expect(response.status).toBe(400);
+    }
+    expect(await storedTimes(trip)).toMatchObject({ status: 'ACTIVE', actualEnd: null });
+  });
+
+  test('Cancellation with progress cannot end before it started or change another user’s trip', async () => {
+    const { user, token } = await createSignedInUser();
+    const { token: otherToken } = await createSignedInUser();
+    const trip = await createTrip(user._id, { status: 'ACTIVE', actualStart: STARTED_AT });
+    const cancellationProgress = { currentLegIndex: 0, endLocation: { lat: 49.2, lng: -123.1 } };
+    const path = `${PATH}/${trip._id.toString()}`;
+    const tooEarly = await request(createApp()).patch(path).set('Authorization', bearer(token))
+      .send({ status: 'CANCELLED', actualEnd: '2026-01-15T15:00:00.000Z', cancellationProgress });
+    const other = await request(createApp()).patch(path).set('Authorization', bearer(otherToken))
+      .send({ status: 'CANCELLED', actualEnd: ENDED_AT, cancellationProgress });
+    expect(tooEarly.status).toBe(400);
+    expect(other.status).toBe(404);
+    expect(await storedTimes(trip)).toMatchObject({ status: 'ACTIVE', actualEnd: null });
   });
 
   // Input: a valid session, the user's COMPLETED trip, and each of ACTIVE, COMPLETED and CANCELLED

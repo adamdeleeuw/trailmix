@@ -169,16 +169,30 @@ export async function updateTripStatus(
     ? { _id: tripId, userId, status: from }
     : { _id: tripId, userId, status: from, actualStart: { $lte: change.at } }; // can't end before it started
 
-  try {
-    const trip = await TripModel.findOneAndUpdate(filter, { $set: set }, { returnDocument: 'after' }).lean<StoredTrip>();
-    if (trip !== null) return { status: 'SAVED', trip: toTripResponse(openTrip(trip)) };
-  } catch (err) {
-    if (isDuplicateKeyError(err)) return { status: 'ALREADY_ACTIVE' };
-    throw err;
+  if (change.cancellationProgress !== undefined) {
+    const stored = await TripModel.findOne({ _id: tripId, userId }).lean<StoredTrip>();
+    if (stored === null) return { status: 'NOT_FOUND' };
+    const trip = openTrip(stored);
+    if (trip.status !== from) return { status: 'NOT_ALLOWED' };
+    if (change.cancellationProgress.currentLegIndex >= trip.legs.length) return { status: 'INVALID' };
+    const updated = await storedTrips().findOneAndUpdate(
+      filter,
+      { $set: sealTripFields(tripId, { ...set, cancellationProgress: change.cancellationProgress, updatedAt: new Date() }) },
+      { returnDocument: 'after' },
+    );
+    if (updated !== null) return { status: 'SAVED', trip: toTripResponse(openTrip(updated)) };
+  } else {
+    try {
+      const trip = await TripModel.findOneAndUpdate(filter, { $set: set }, { returnDocument: 'after' }).lean<StoredTrip>();
+      if (trip !== null) return { status: 'SAVED', trip: toTripResponse(openTrip(trip)) };
+    } catch (err) {
+      if (isDuplicateKeyError(err)) return { status: 'ALREADY_ACTIVE' };
+      throw err;
+    }
   }
 
   const current = await findTripStatus(userId, tripId);
-  
+
   if (current === null) return { status: 'NOT_FOUND' };
   return { status: current === from ? 'INVALID' : 'NOT_ALLOWED' }; // right status, so the end time was the problem
 }

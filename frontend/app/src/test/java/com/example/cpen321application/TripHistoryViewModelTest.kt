@@ -1,6 +1,7 @@
 package com.example.cpen321application
 
 import com.example.cpen321application.data.HttpException
+import com.example.cpen321application.data.CancellationProgress
 import com.example.cpen321application.data.RouteOption
 import com.example.cpen321application.data.SessionStore
 import com.example.cpen321application.data.TRIP_ALREADY_ACTIVE_ERROR
@@ -20,6 +21,7 @@ import java.io.IOException
 import java.net.HttpURLConnection.HTTP_CONFLICT
 import java.net.HttpURLConnection.HTTP_NOT_FOUND
 import java.time.Instant
+import com.google.android.gms.maps.model.LatLng
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -53,14 +55,16 @@ private class FakeTrips : TripApi {
             .also { trips.add(0, it) }
     }
 
-    override suspend fun changeTripStatus(sessionToken: String, id: String, status: TripStatus, at: Instant): Trip {
+    override suspend fun changeTripStatus(
+        sessionToken: String, id: String, status: TripStatus, at: Instant, cancellationProgress: CancellationProgress?,
+    ): Trip {
         pending?.await()
         failure?.let { throw it }
         val index = trips.indexOfFirst { it.id == id }
         if (index < 0) throw HttpException(HTTP_NOT_FOUND, "Trip not found")
         if (status == TripStatus.ACTIVE) refuseSecondActive()
         val times = if (status == TripStatus.ACTIVE) trips[index].copy(actualStart = at) else trips[index].copy(actualEnd = at)
-        return times.copy(status = status).also { trips[index] = it }
+        return times.copy(status = status, cancellationProgress = cancellationProgress).also { trips[index] = it }
     }
 
     private fun refuseSecondActive() {
@@ -237,10 +241,12 @@ class TripHistoryViewModelTest {
         val active = testTrip(id = "a", status = TripStatus.ACTIVE)
         load(active)
 
-        viewModel.end(active, completed = false, onUnauthorized)
+        val progress = CancellationProgress(0, LatLng(49.2, -123.1))
+        viewModel.end(active, completed = false, onUnauthorized, progress)
 
         assertEquals(TripStatus.CANCELLED, statusOf("a"))
         assertEquals(TRIP_CANCELLED, viewModel.message)
+        assertEquals(progress, viewModel.trips?.first()?.cancellationProgress)
         assertNull(viewModel.finishedTrip)
     }
 

@@ -89,7 +89,7 @@ export async function createTrip(req: Request, res: Response<unknown, AuthLocals
  *
  * @remarks
  * `PATCH /api/users/me/trips/:id`, requires a session. The body is
- * `{ status, actualStart?, actualEnd? }` (see `parseStatusChange`). Used by Start in
+ * `{ status, actualStart?, actualEnd?, cancellationProgress? }` (see `parseStatusChange`). Used by Start in
  * History, and by End and "End trip early?" in Navigation.
  * - `200 { trip }`: the updated `TripResponse`.
  * - `400 { error }`: the status or time is invalid, or the trip would end before it started.

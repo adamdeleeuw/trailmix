@@ -47,6 +47,7 @@ describe('Unmocked: GET /api/users/me/trips', () => {
         plannedEnd: null,
         actualStart: null,
         actualEnd: null,
+        cancellationProgress: null,
         tripDate: trip.tripDate.toISOString(),
       })),
     });
@@ -117,6 +118,7 @@ describe('Unmocked: GET /api/users/me/trips', () => {
         plannedEnd: null,
         actualStart: null,
         actualEnd: null,
+        cancellationProgress: null,
         tripDate: tripDate.toISOString(),
       }],
     });

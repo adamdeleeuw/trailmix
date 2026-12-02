@@ -104,8 +104,8 @@ internal fun CommuteInsightsContent(
         }
         else -> {
             // planned, active and cancelled trips weren't travelled, so they'd skew the averages
-            val trips = filterTrips(viewModel.trips.orEmpty(), selectedPeriod)
-                .filter { it.status == TripStatus.COMPLETED }
+            val inPeriod = filterTrips(viewModel.trips.orEmpty(), selectedPeriod)
+            val trips = inPeriod.filter { it.status == TripStatus.COMPLETED }
             if (trips.isEmpty()) {
                 EmptyStateCard("No completed trips in this period.")
             } else {
@@ -145,6 +145,32 @@ internal fun CommuteInsightsContent(
                     }
                 }
             }
+            endedEarlyTotals(inPeriod)?.let { EndedEarlyCard(it) }
+        }
+    }
+}
+
+// kept apart from the averages above, since a trip ended early would look like a very short, cheap commute
+@Composable
+private fun EndedEarlyCard(totals: EndedEarlyTotals) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(Dp.Hairline, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("Ended early", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                "${totals.tripCount} ${if (totals.tripCount == 1) "trip" else "trips"}",
+                style = MaterialTheme.typography.headlineSmall.tabular(),
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+                "Est. ${formatKm(totals.distanceMeters)} and ${formatCents(totals.costCents)} before ending, not counted above",
+                style = MaterialTheme.typography.bodySmall.tabular(),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }

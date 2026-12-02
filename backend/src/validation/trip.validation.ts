@@ -9,6 +9,7 @@ import {
   type StopLocation,
   type TransitLine,
   type TripStatusChange,
+  type CancellationProgress,
 } from '../models/trip.model';
 import { isCoordinate, isOneOf, isRecord } from './common.validation';
 
@@ -266,10 +267,12 @@ export function parseNewTrip(body: unknown, now = new Date()): NewTrip | undefin
  * Checks a status change for a saved trip.
  *
  * @remarks
- * The body is `{ status, actualStart?, actualEnd? }`:
+ * The body is `{ status, actualStart?, actualEnd?, cancellationProgress? }`:
  * - `status`: `"ACTIVE"` (start a planned trip), `"COMPLETED"` or `"CANCELLED"` (end an active one).
  * - `actualStart` when starting, or `actualEnd` when ending: an ISO 8601 time from the app,
  *   defaulting to now and at most 5 minutes ahead of the server.
+ * - `cancellationProgress`: optional for cancellation; an estimated zero-based current leg
+ *   and the last known location, or null when the location is unavailable.
  *
  * Whether the trip may move to this status, and whether it ends after it started, needs the stored
  * trip, so the service checks those.
@@ -283,7 +286,19 @@ export function parseStatusChange(body: unknown, now = new Date()): TripStatusCh
   const { status } = body;
   if (!isOneOf(NEXT_TRIP_STATUSES, status)) return undefined;
   const at = parseEventTime(status === 'ACTIVE' ? body.actualStart : body.actualEnd, now);
-  return at === undefined ? undefined : { status, at };
+  if (at === undefined) return undefined;
+  if (body.cancellationProgress === undefined || body.cancellationProgress === null) return { status, at };
+  if (status !== 'CANCELLED' || !isRecord(body.cancellationProgress)) return undefined;
+  const { currentLegIndex, endLocation } = body.cancellationProgress;
+  if (!isCount(currentLegIndex) || currentLegIndex >= MAX_LEGS) return undefined;
+  let location: StopLocation | null = null;
+  if (endLocation !== null && endLocation !== undefined) {
+    if (!isRecord(endLocation) || !isCoordinate(endLocation.lat, MAX_LATITUDE)
+      || !isCoordinate(endLocation.lng, MAX_LONGITUDE)) return undefined;
+    location = { lat: endLocation.lat, lng: endLocation.lng };
+  }
+  const cancellationProgress: CancellationProgress = { currentLegIndex, endLocation: location };
+  return { status, at, cancellationProgress };
 }
 
 /**

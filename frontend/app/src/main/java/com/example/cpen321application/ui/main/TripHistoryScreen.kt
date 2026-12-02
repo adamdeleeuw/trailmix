@@ -132,7 +132,12 @@ fun TripHistoryScreen(viewModel: TripHistoryViewModel, onPlanAgain: (RouteOption
     val route = previewing?.route
     if (route != null) {
         BackHandler { previewId = null }
-        RoutePreview(route, previewing.arriveBy, label = null, onBack = { previewId = null }) {
+        RoutePreview(
+            route, previewing.arriveBy,
+            label = if (previewing.status == TripStatus.CANCELLED) "Planned route" else null,
+            onBack = { previewId = null },
+            endLocation = previewing.cancellationProgress?.endLocation,
+        ) {
             Button(
                 onClick = { onPlanAgain(route) },
                 shape = CircleShape,
@@ -411,17 +416,26 @@ private fun TripHistoryRow(trip: Trip, viewModel: TripHistoryViewModel, onOpen: 
                 horizontalAlignment = Alignment.End,
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
+                val cancelled = remember(trip) { cancelledTripSummary(trip) }
+                val plannedPrefix = if (trip.cancellationProgress != null && cancelled == null) "Planned " else ""
                 Text(
-                    formatCents(trip.totalCostCents),
+                    cancelled?.let { "Est. ${formatCents(it.costCents)}" } ?: (plannedPrefix + formatCents(trip.totalCostCents)),
                     style = MaterialTheme.typography.titleMedium.tabular(),
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 Text(
-                    formatDuration(trip.totalDurationSeconds.toLong()),
+                    cancelled?.let { formatDuration(it.durationSeconds) } ?: (plannedPrefix + formatDuration(trip.totalDurationSeconds.toLong())),
                     style = MaterialTheme.typography.bodySmall.tabular(),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                cancelled?.let {
+                    Text(
+                        "Est. ${formatKm(it.distanceMeters)}",
+                        style = MaterialTheme.typography.bodySmall.tabular(),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 StatusChip(trip.status)
             }
         }

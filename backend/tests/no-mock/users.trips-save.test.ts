@@ -70,6 +70,7 @@ describe('Unmocked: POST /api/users/me/trips', () => {
         plannedEnd: ROUTE_OPTION.arriveAt,
         actualStart: null,
         actualEnd: null,
+        cancellationProgress: null,
         tripDate: ROUTE_OPTION.leaveAt,
       },
     });
