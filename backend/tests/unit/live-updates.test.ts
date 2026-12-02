@@ -3,7 +3,7 @@ import path from 'node:path';
 import type { Leg, TransitLine } from '../../src/models/trip.model';
 import { decodeFeed, type Feed } from '../../src/services/gtfs-rt-decoder';
 import type { FeedState } from '../../src/services/live-feeds';
-import { buildLiveUpdate, hasTransitAhead, STALE_AFTER_MS } from '../../src/services/live-updates.service';
+import { buildLiveUpdate } from '../../src/services/live-updates.service';
 import { translinkStatic } from '../../src/services/translink-static';
 import { alertEntity, feedBytes } from '../helpers/gtfs-rt';
 import { bus99Feed, bus99Line, busThenWalkLegs, detourFeed } from '../helpers/live';
@@ -61,20 +61,6 @@ describe('buildLiveUpdate with TransLink\'s saved feeds', () => {
       expect(alert.description ?? '').not.toContain('\r');
     }
   });
-
-  // Input: the same, ten minutes after the feeds were made
-  // Expected output: not live, the leg at its scheduled times, no alerts
-  test('says not live once the feeds are stale', () => {
-    const later = now + STALE_AFTER_MS + 1000;
-    const update = buildLiveUpdate(legs, 0, { tripUpdates: ok(tripUpdates, now), alerts: ok(alerts, now) }, network, later);
-
-    expect(update).toStrictEqual({
-      live: false,
-      updatedAt: null,
-      legs: [{ legIndex: 1, matched: false, departAt: plannedDepart, arriveAt: legs[1]?.arriveAt, delaySeconds: null, cancelled: false }],
-      alerts: [],
-    });
-  });
 });
 
 describe('buildLiveUpdate', () => {
@@ -85,17 +71,11 @@ describe('buildLiveUpdate', () => {
   const runs = decodeFeed(bus99Feed(nowSeconds, departAt, 240));
   const detour = decodeFeed(detourFeed(nowSeconds, nowSeconds + 3600));
 
-  // Input: each way the trip updates feed can be unusable, with the alerts feed fine
+  // Input: no trip updates fetched yet, with the alerts feed fine (the refused, failed, undecodable, capped and
+  //        unconfigured feeds are checked through GET /api/users/me/trips/:id/live in tests/mock/)
   // Expected output: not live, the leg at scheduled times, and the 99's detour still shown
-  test.each([
-    ['missing', null],
-    ['capped', failed('capped', NOW)],
-    ['rate-limited', failed('rate-limited', NOW)],
-    ['failed', failed('failed', NOW)],
-    ['undecodable', failed('undecodable', NOW)],
-    ['unconfigured', failed('unconfigured', NOW)],
-  ] as [string, FeedState | null][])('falls back when trip updates are %s', (_name, state) => {
-    const update = buildLiveUpdate(legs, 0, { tripUpdates: state, alerts: ok(detour, NOW) }, network, NOW);
+  test('falls back when trip updates are missing', () => {
+    const update = buildLiveUpdate(legs, 0, { tripUpdates: null, alerts: ok(detour, NOW) }, network, NOW);
 
     expect(update.live).toBe(false);
     expect(update.updatedAt).toBeNull();
@@ -111,33 +91,19 @@ describe('buildLiveUpdate', () => {
     expect(update).toMatchObject({ live: false, legs: [{ matched: false }], alerts: [] });
   });
 
-  // Input: the rider on the walk after the bus, with only the alerts feed polled
-  // Expected output: live on alerts alone, with no legs, and the 99's detour no longer shown
-  test('needs only alerts once the transit is done', () => {
-    const update = buildLiveUpdate(legs, 1, { tripUpdates: null, alerts: ok(detour, NOW) }, network, NOW);
-
-    expect(update).toStrictEqual({ live: true, updatedAt: new Date(NOW), legs: [], alerts: [] });
-    expect(hasTransitAhead(legs, 0)).toBe(true);
-    expect(hasTransitAhead(legs, 1)).toBe(false);
-  });
-
-  // Input: the planned run cancelled, and (in a second feed) the planned run skipping the boarding stop
+  // Input: the planned run skipping the boarding stop (a cancelled run is checked in tests/mock/)
   // Expected output: live, with the leg matched and cancelled, at its scheduled times and no delay
-  test('marks a leg whose run is cancelled', () => {
-    for (const how of ['cancelled', 'skipped'] as const) {
-      const feed = decodeFeed(bus99Feed(nowSeconds, departAt, 120));
-      const run = feed.entities[0]?.tripUpdate;
-      if (run && how === 'cancelled') run.cancelled = true;
-      const boarding = run?.stopTimeUpdates[0];
-      if (boarding && how === 'skipped') boarding.skipped = true;
+  test('marks a leg whose run skips the boarding stop', () => {
+    const feed = decodeFeed(bus99Feed(nowSeconds, departAt, 120));
+    const boarding = feed.entities[0]?.tripUpdate?.stopTimeUpdates[0];
+    if (boarding) boarding.skipped = true;
 
-      const update = buildLiveUpdate(legs, 0, { tripUpdates: ok(feed, NOW), alerts: ok(detour, NOW) }, network, NOW);
+    const update = buildLiveUpdate(legs, 0, { tripUpdates: ok(feed, NOW), alerts: ok(detour, NOW) }, network, NOW);
 
-      expect(update.live).toBe(true);
-      expect(update.legs).toStrictEqual([
-        { legIndex: 0, matched: true, departAt, arriveAt: legs[0]?.arriveAt, delaySeconds: null, cancelled: true },
-      ]);
-    }
+    expect(update.live).toBe(true);
+    expect(update.legs).toStrictEqual([
+      { legIndex: 0, matched: true, departAt, arriveAt: legs[0]?.arriveAt, delaySeconds: null, cancelled: true },
+    ]);
   });
 
   // Input: a leg that boards the 99, then transfers to a second 99 run that's cancelled

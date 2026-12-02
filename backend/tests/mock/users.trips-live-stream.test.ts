@@ -2,7 +2,8 @@ import { createApp } from '../../src/app';
 import { TranslinkQuotaModel } from '../../src/models/translink-quota.model';
 import { TripModel } from '../../src/models/trip.model';
 import { liveFeeds } from '../../src/services/live-feeds';
-import { DAILY_REQUEST_CAP, pacificDay } from '../../src/services/translink-quota';
+import { DAILY_REQUEST_CAP } from '../../src/services/translink-quota';
+import { bcDay } from '../../src/services/bc-time';
 import { createSignedInUser } from '../helpers/auth';
 import { useTestDatabase, failingQuery } from '../helpers/db';
 import { FakeClock } from '../helpers/fake-clock';
@@ -207,14 +208,14 @@ describe('Mocked: GET /api/users/me/trips/:id/live/stream, the first event', () 
   // Expected output: not live, no alerts
   test('stops at the daily cap', async () => {
     const { token, departAt, tripId } = await activeBusTrip();
-    await TranslinkQuotaModel.create({ _id: pacificDay(new Date()), count: DAILY_REQUEST_CAP });
+    await TranslinkQuotaModel.create({ _id: bcDay(new Date()), count: DAILY_REQUEST_CAP });
     const fetchSpy = translink(departAt);
 
     const res = await getLive(tripId, token);
 
     expect(res.body).toMatchObject({ live: false, legs: [{ matched: false }], alerts: [] });
     expect(fetchSpy).not.toHaveBeenCalled();
-    expect((await TranslinkQuotaModel.findById(pacificDay(new Date())).lean())?.count).toBe(DAILY_REQUEST_CAP);
+    expect((await TranslinkQuotaModel.findById(bcDay(new Date())).lean())?.count).toBe(DAILY_REQUEST_CAP);
   });
 
   // Mocked behavior: TransLink works; the request count is one under the cap
@@ -224,14 +225,14 @@ describe('Mocked: GET /api/users/me/trips/:id/live/stream, the first event', () 
   // Expected output: not live
   test('spends the last request and logs the cap', async () => {
     const { token, departAt, tripId } = await activeBusTrip();
-    await TranslinkQuotaModel.create({ _id: pacificDay(new Date()), count: DAILY_REQUEST_CAP - 1 });
+    await TranslinkQuotaModel.create({ _id: bcDay(new Date()), count: DAILY_REQUEST_CAP - 1 });
     const fetchSpy = translink(departAt);
 
     const res = await getLive(tripId, token);
 
     expect(res.body).toMatchObject({ live: false });
     expect(fetchSpy).toHaveBeenCalledTimes(1);
-    expect((await TranslinkQuotaModel.findById(pacificDay(new Date())).lean())?.count).toBe(DAILY_REQUEST_CAP);
+    expect((await TranslinkQuotaModel.findById(bcDay(new Date())).lean())?.count).toBe(DAILY_REQUEST_CAP);
     expect(logged.join('\n')).toContain(`${DAILY_REQUEST_CAP}/${DAILY_REQUEST_CAP}, the cap`);
   });
 

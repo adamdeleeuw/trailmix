@@ -1,4 +1,4 @@
-package com.example.cpen321application.e2e
+package com.example.cpen321application.ui.questionnaire
 
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
@@ -12,8 +12,6 @@ import com.example.cpen321application.data.Profile
 import com.example.cpen321application.data.ProfileApi
 import com.example.cpen321application.data.SessionStore
 import com.example.cpen321application.data.User
-import com.example.cpen321application.ui.questionnaire.QuestionnaireScreen
-import com.example.cpen321application.ui.questionnaire.QuestionnaireViewModel
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before

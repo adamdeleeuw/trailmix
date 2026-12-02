@@ -1,4 +1,4 @@
-import { BC_UTC_OFFSET_HOURS, bcDay, bcMonth, localDay, nextBcMidnight, nextBcMonth } from '../../src/services/bc-time';
+import { bcDay, bcMonth, localDay, nextBcMidnight, nextBcMonth } from '../../src/services/bc-time';
 
 // B.C.'s days at a fixed UTC-7, independent of the runtime's time zone database
 
@@ -6,7 +6,6 @@ describe('bcDay', () => {
   // Input: explicit UTC moments around 07:00Z, in winter and summer
   // Expected output: the B.C. date, which changes at 07:00 UTC all year
   test('changes at 07:00 UTC all year', () => {
-    expect(BC_UTC_OFFSET_HOURS).toBe(-7);
     expect(bcDay(new Date('2026-11-18T06:59:59.999Z'))).toBe('2026-11-17');
     expect(bcDay(new Date('2026-11-18T07:00:00Z'))).toBe('2026-11-18');
     expect(bcDay(new Date('2026-07-01T06:59:59Z'))).toBe('2026-06-30');

@@ -1,4 +1,4 @@
-package com.example.cpen321application.e2e
+package com.example.cpen321application.ui
 
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Column

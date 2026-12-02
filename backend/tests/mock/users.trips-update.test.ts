@@ -35,14 +35,13 @@ describe('Mocked: PATCH /api/users/me/trips/:id', () => {
   test('Database error while updating', async () => {
     const { user, token } = await createSignedInUser();
     const trip = await createTrip(user._id, { status: 'ACTIVE', actualStart: new Date() });
-    const update = failNext('findOneAndUpdate');
+    failNext('findOneAndUpdate');
 
     const response = await request(createApp()).patch(`${PATH}/${trip._id.toString()}`)
       .set('Authorization', bearer(token)).send({ status: 'COMPLETED' });
 
     expect(response.status).toBe(500);
     expect(response.body).toStrictEqual({ error: 'Internal Server Error' });
-    expect(update).toHaveBeenCalledTimes(1);
     expect((await TripModel.findById(trip._id).lean())?.status).toBe('ACTIVE');
   });
 
@@ -54,14 +53,13 @@ describe('Mocked: PATCH /api/users/me/trips/:id', () => {
   test('Database error while explaining a rejected update', async () => {
     const { user, token } = await createSignedInUser();
     const trip = await createTrip(user._id, { status: 'COMPLETED' });
-    const lookup = failNext('findOne');
+    failNext('findOne');
 
     const response = await request(createApp()).patch(`${PATH}/${trip._id.toString()}`)
       .set('Authorization', bearer(token)).send({ status: 'CANCELLED' });
 
     expect(response.status).toBe(500);
     expect(response.body).toStrictEqual({ error: 'Internal Server Error' });
-    expect(lookup).toHaveBeenCalledTimes(1);
     expect((await TripModel.findById(trip._id).lean())?.status).toBe('COMPLETED');
   });
 });

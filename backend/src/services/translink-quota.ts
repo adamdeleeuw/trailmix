@@ -15,11 +15,6 @@ export const DAILY_REQUEST_CAP = 950;
 const LOG_EVERY = 100; // log the running count every this many requests
 const DUPLICATE_KEY = 11000;
 
-/** The Pacific-time day a moment falls on, as YYYY-MM-DD. Midnight Pacific is 07:00 UTC all year. */
-export function pacificDay(at: Date): string {
-  return bcDay(at);
-}
-
 /**
  * Counts one request against today's cap, if there's room for it.
  *
@@ -35,7 +30,7 @@ export function pacificDay(at: Date): string {
  * @throws If the database operation fails for any other reason.
  */
 export async function reserveTranslinkRequest(at: Date): Promise<boolean> {
-  const day = pacificDay(at);
+  const day = bcDay(at);
   const filter = { _id: day, count: { $lt: DAILY_REQUEST_CAP } };
   const increment = { $inc: { count: 1 } };
   let updated: { count: number } | null;
@@ -54,15 +49,4 @@ export async function reserveTranslinkRequest(at: Date): Promise<boolean> {
     console.log(`TransLink requests on ${day} (Pacific): ${count}/${DAILY_REQUEST_CAP}`);
   }
   return true;
-}
-
-/**
- * How many requests the backend has sent TransLink on the day `at` falls on.
- *
- * @param at - Any moment of the day.
- * @returns The count, 0 for a day with no requests.
- */
-export async function translinkRequestsOn(at: Date): Promise<number> {
-  const doc = await TranslinkQuotaModel.findById(pacificDay(at)).lean();
-  return doc?.count ?? 0;
 }

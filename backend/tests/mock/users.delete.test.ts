@@ -1,4 +1,3 @@
-import { LoginTicket, OAuth2Client } from 'google-auth-library';
 import request from 'supertest';
 
 import { createApp } from '../../src/app';
@@ -6,7 +5,7 @@ import { SessionModel } from '../../src/models/session.model';
 import { TripModel } from '../../src/models/trip.model';
 import { UserModel } from '../../src/models/user.model';
 import { lookupHash } from '../../src/services/field-crypto';
-import { bearer, createSignedInUser } from '../helpers/auth';
+import { acceptGoogleSignIn, bearer, createSignedInUser, googleClaims } from '../helpers/auth';
 import { useTestDatabase } from '../helpers/db';
 import { createTrip } from '../helpers/trips';
 
@@ -30,18 +29,7 @@ describe('Mocked: DELETE /api/users/me', () => {
   test('Signing in again creates a new account', async () => {
     const { user, token } = await createSignedInUser({ googleId: 'google-sub-deleted', profileComplete: true });
     const app = createApp();
-    jest.spyOn(OAuth2Client.prototype, 'verifyIdToken').mockImplementation((() =>
-      Promise.resolve(
-        new LoginTicket('env', {
-          iss: 'https://accounts.google.com',
-          aud: 'test-client-id.apps.googleusercontent.com',
-          iat: 0,
-          exp: 0,
-          sub: 'google-sub-deleted',
-          email: user.email,
-          name: user.name,
-        }),
-      )) as never);
+    acceptGoogleSignIn(googleClaims({ sub: 'google-sub-deleted', email: user.email, name: user.name }));
 
     const deleted = await request(app).delete('/api/users/me').set('Authorization', bearer(token));
     const signIn = await request(app).post('/api/auth/google').send({ idToken: 'valid' });
@@ -79,15 +67,14 @@ describe('Mocked: DELETE /api/users/me', () => {
     const { user, token } = await createSignedInUser();
     await createTrip(user._id);
     const app = createApp();
-    const deleteTrips = jest.spyOn(TripModel, 'deleteMany').mockRejectedValueOnce(new Error('Simulated database error'));
-    const deleteSessions = jest.spyOn(SessionModel, 'deleteMany');
+    jest.spyOn(TripModel, 'deleteMany').mockRejectedValueOnce(new Error('Simulated database error'));
 
     const response = await request(app).delete('/api/users/me').set('Authorization', bearer(token));
 
     expect(response.status).toBe(500);
     expect(response.body).toStrictEqual({ error: 'Internal Server Error' });
-    expect(deleteTrips).toHaveBeenCalledWith({ userId: user._id });
-    expect(deleteSessions).not.toHaveBeenCalled();
+    expect(await TripModel.countDocuments({ userId: user._id })).toBe(1);
+    expect(await SessionModel.countDocuments({ userId: user._id })).toBe(1);
     expect(await UserModel.findById(user._id).lean()).toBeNull();
     const after = await request(app).get('/api/users/me').set('Authorization', bearer(token));
     expect(after.status).toBe(401);

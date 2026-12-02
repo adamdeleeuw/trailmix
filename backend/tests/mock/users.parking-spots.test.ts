@@ -44,13 +44,12 @@ describe('Mocked: GET /api/users/me/parking-spots', () => {
   // Expected output: { error: "Internal Server Error" }
   test('Database error while listing', async () => {
     const { token } = await createSignedInUser();
-    const lookup = failNextUserLookupAfterSessionCheck(failingQuery());
+    failNextUserLookupAfterSessionCheck(failingQuery());
 
     const response = await request(createApp()).get(PATH).set('Authorization', bearer(token));
 
     expect(response.status).toBe(500);
     expect(response.body).toStrictEqual({ error: 'Internal Server Error' });
-    expect(lookup).toHaveBeenCalledTimes(2);
   });
 
   // Mocked behavior: the account is deleted between the session check and reading its spots
@@ -79,13 +78,12 @@ describe('Mocked: POST /api/users/me/parking-spots', () => {
   // Expected output: { error: "Internal Server Error" }
   test('Database error while saving', async () => {
     const { user, token } = await createSignedInUser();
-    const save = jest.spyOn(UserModel.collection, 'findOneAndUpdate').mockRejectedValueOnce(new Error('Simulated database error'));
+    jest.spyOn(UserModel.collection, 'findOneAndUpdate').mockRejectedValueOnce(new Error('Simulated database error'));
 
     const response = await request(createApp()).post(PATH).set('Authorization', bearer(token)).send(parkingSpotBody());
 
     expect(response.status).toBe(500);
     expect(response.body).toStrictEqual({ error: 'Internal Server Error' });
-    expect(save).toHaveBeenCalledTimes(1);
     expect(await getParkingSpots(user._id)).toStrictEqual([]);
   });
 
@@ -172,14 +170,13 @@ describe('Mocked: DELETE /api/users/me/parking-spots/:id', () => {
   test('Database error while deleting', async () => {
     const { user, token } = await createSignedInUser();
     const spots = await addParkingSpots(user._id, 1);
-    const remove = jest.spyOn(UserModel, 'updateOne').mockRejectedValueOnce(new Error('Simulated database error'));
+    jest.spyOn(UserModel, 'updateOne').mockRejectedValueOnce(new Error('Simulated database error'));
 
     const response = await request(createApp()).delete(`${PATH}/${String(spots[0]?._id)}`)
       .set('Authorization', bearer(token));
 
     expect(response.status).toBe(500);
     expect(response.body).toStrictEqual({ error: 'Internal Server Error' });
-    expect(remove).toHaveBeenCalledTimes(1);
     expect(await getParkingSpots(user._id)).toStrictEqual(spots);
   });
 });

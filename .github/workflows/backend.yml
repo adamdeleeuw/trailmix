@@ -60,6 +60,10 @@ jobs:
       - run: npm run typecheck
       # mocked, unmocked, then combined, each with its own coverage report
       - run: bash ../scripts/run-backend-interface-tests.sh
+      # unit tests of the Planner, live update and crypto logic; coverage comes from the interface runs
+      - run: npm test -- tests/unit/ --coverage=false
+      # NFR 1 and NFR 3 tests, against the same MongoDB service
+      - run: bash ../scripts/run-backend-nfr-tests.sh
       - name: Coverage summary
         if: always()
         run: |

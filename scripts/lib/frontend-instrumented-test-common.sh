@@ -130,8 +130,10 @@ run_instrumented_tests() {
   info "Running frontend ${label} tests (${class_arg}) ..."
   (
     cd "$FRONTEND_DIR"
+    # keeps the app installed afterwards, so its sign-in survives for the next run
     ./gradlew "$GRADLE_TASK" \
-      -Pandroid.testInstrumentationRunnerArguments.class="$class_arg"
+      -Pandroid.testInstrumentationRunnerArguments.class="$class_arg" \
+      -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true
   )
   info "Frontend ${label} tests finished."
 }

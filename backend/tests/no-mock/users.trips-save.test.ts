@@ -126,32 +126,16 @@ describe('Unmocked: POST /api/users/me/trips', () => {
     expect(response.body.trip).toMatchObject({ status: 'PLANNED', actualStart: null });
   });
 
-  // Input: a valid session and a route whose totalCostCents (756) is 1 more than its legs and breakdown
+  // Input: a valid session, and a route whose totalCostCents (756) is 1 more than its legs and breakdown, whose
+  //        cost breakdown adds up to 754 instead of its 755 total, or whose totalDistanceMeters is 1 more than its legs
   // Expected status code: 400
-  // Expected behavior: the trip model refuses it, and nothing is saved
+  // Expected behavior: the trip model refuses each, and nothing is saved
   // Expected output: { error: "Invalid trip" }
   test("Totals that don't add up are rejected", async () => {
     const { token } = await createSignedInUser();
-    await expectRejected(token, tripBody({ option: { ...ROUTE_OPTION, totalCostCents: 756 } }));
-  });
-
-  // Input: a valid session and a route whose cost breakdown adds up to 754, not its 755 total
-  // Expected status code: 400
-  // Expected behavior: the trip model refuses it, and nothing is saved
-  // Expected output: { error: "Invalid trip" }
-  test("Cost breakdown that doesn't add up is rejected", async () => {
-    const { token } = await createSignedInUser();
-    const costBreakdown = { fuelCents: 119, parkingCents: 300, fareCents: 335 };
-    await expectRejected(token, tripBody({ option: { ...ROUTE_OPTION, costBreakdown } }));
-  });
-
-  // Input: a valid session and a route whose totalDistanceMeters is 1 more than its legs
-  // Expected status code: 400
-  // Expected behavior: the trip model refuses it, and nothing is saved
-  // Expected output: { error: "Invalid trip" }
-  test("Distance that doesn't add up is rejected", async () => {
-    const { token } = await createSignedInUser();
-    await expectRejected(token, tripBody({ option: { ...ROUTE_OPTION, totalDistanceMeters: 23651 } }));
+    await expectRejected(token, withOption({ totalCostCents: 756 }));
+    await expectRejected(token, withOption({ costBreakdown: { fuelCents: 119, parkingCents: 300, fareCents: 335 } }));
+    await expectRejected(token, withOption({ totalDistanceMeters: 23651 }));
   });
 
   // Input: a valid session and a route whose totalDurationSeconds is 3 minutes more than its legs
@@ -207,26 +191,13 @@ describe('Unmocked: POST /api/users/me/trips', () => {
     await expectRejected(token, tripBody({ option: { ...ROUTE_OPTION, legs } }));
   });
 
-  // Input: a valid session and a leg with mode BIKE, then a leg with a latitude of 91
+  // Input: a valid session and a route arriving before it leaves
   // Expected status code: 400
-  // Expected behavior: legs must use a known mode and real coordinates, and nothing is saved
+  // Expected behavior: a route's times must be in order, and nothing is saved
   // Expected output: { error: "Invalid trip" }
-  test('Invalid leg is rejected', async () => {
+  test('Route arriving before it leaves is rejected', async () => {
     const { token } = await createSignedInUser();
-    const [, ...rest] = ROUTE_OPTION.legs;
-    await expectRejected(token, tripBody({ option: { ...ROUTE_OPTION, legs: [{ ...DRIVE_LEG, mode: 'BIKE' }, ...rest] } }));
-    const badPlace = { ...BURNABY_HOME, lat: 91 };
-    await expectRejected(token, tripBody({ option: { ...ROUTE_OPTION, legs: [{ ...DRIVE_LEG, from: badPlace }, ...rest] } }));
-  });
-
-  // Input: a valid session and a route whose leaveAt has no timezone, then one arriving before it leaves
-  // Expected status code: 400
-  // Expected behavior: times must be ISO 8601 with a timezone and in order, and nothing is saved
-  // Expected output: { error: "Invalid trip" }
-  test('Invalid route times are rejected', async () => {
-    const { token } = await createSignedInUser();
-    await expectRejected(token, tripBody({ option: { ...ROUTE_OPTION, leaveAt: '2026-11-03T15:30:00' } }));
-    await expectRejected(token, tripBody({ option: { ...ROUTE_OPTION, arriveAt: '2026-11-03T15:00:00.000Z' } }));
+    await expectRejected(token, withOption({ arriveAt: '2026-11-03T15:00:00.000Z' }));
   });
 
   // Input: a valid session and an ACTIVE trip whose actualStart is 10 minutes in the future
@@ -329,7 +300,7 @@ describe('Unmocked: POST /api/users/me/trips', () => {
     await expectRejected(token, withOption({ transferPoints: 'Production Way lot' }));
   });
 
-  // Input: a valid session, and a leg that isn't an object, or has a bad time, a negative, fractional
+  // Input: a valid session, and a leg that isn't an object, or has an unknown mode, a bad time, a negative, fractional
   //        or text count, a polyline that is missing, empty or over 20000 characters, or transit lines
   //        that aren't a list or number more than 5
   // Expected status code: 400
@@ -338,7 +309,7 @@ describe('Unmocked: POST /api/users/me/trips', () => {
   test('Invalid leg fields are rejected', async () => {
     const { token } = await createSignedInUser();
     const badLegs = [
-      'DRIVE', { ...DRIVE_LEG, departAt: 'soon' }, { ...DRIVE_LEG, arriveAt: null },
+      'DRIVE', { ...DRIVE_LEG, mode: 'BIKE' }, { ...DRIVE_LEG, departAt: 'soon' }, { ...DRIVE_LEG, arriveAt: null },
       { ...DRIVE_LEG, durationSeconds: -1 }, { ...DRIVE_LEG, distanceMeters: 1.5 }, { ...DRIVE_LEG, costCents: '420' },
       { ...DRIVE_LEG, polyline: undefined }, { ...DRIVE_LEG, polyline: '' }, { ...DRIVE_LEG, polyline: 'x'.repeat(20001) },
       { ...DRIVE_LEG, transitLines: 'none' }, { ...DRIVE_LEG, transitLines: Array.from({ length: 6 }, () => EXPO_LINE) },
@@ -422,14 +393,16 @@ describe('Unmocked: POST /api/users/me/trips', () => {
     }
   });
 
-  // Input: a valid session, and a leave time that is a number, over 40 characters, missing its date,
+  // Input: a valid session, and a leave time that is a number, over 40 characters, missing its date or timezone,
   //        or on month 13, and an arriveBy that isn't a date
   // Expected status code: 400
   // Expected behavior: times must be real ISO 8601 times with a timezone, and nothing is saved
   // Expected output: { error: "Invalid trip" }
   test('Invalid time formats are rejected', async () => {
     const { token } = await createSignedInUser();
-    const badTimes = [1762183800000, `2026-11-03T15:30:00.${'0'.repeat(30)}Z`, '15:30:00Z', '2026-13-03T15:30:00.000Z'];
+    const badTimes = [
+      1762183800000, `2026-11-03T15:30:00.${'0'.repeat(30)}Z`, '15:30:00Z', '2026-11-03T15:30:00', '2026-13-03T15:30:00.000Z',
+    ];
     for (const leaveAt of badTimes) {
       await expectRejected(token, withOption({ leaveAt }));
     }

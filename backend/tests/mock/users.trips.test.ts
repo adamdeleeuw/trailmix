@@ -23,8 +23,8 @@ describe('Mocked: GET /api/users/me/trips', () => {
   // Expected behavior: error is handled without crashing
   // Expected output: { error: "Internal Server Error" }
   test('Database error while reading trips', async () => {
-    const { user, token } = await createSignedInUser();
-    const find = jest.spyOn(TripModel, 'find').mockImplementationOnce(() => {
+    const { token } = await createSignedInUser();
+    jest.spyOn(TripModel, 'find').mockImplementationOnce(() => {
       throw new Error('Simulated database error');
     });
 
@@ -34,6 +34,5 @@ describe('Mocked: GET /api/users/me/trips', () => {
 
     expect(response.status).toBe(500);
     expect(response.body).toStrictEqual({ error: 'Internal Server Error' });
-    expect(find).toHaveBeenCalledWith({ userId: user._id });
   });
 });

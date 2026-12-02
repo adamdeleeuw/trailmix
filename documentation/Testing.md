@@ -34,6 +34,8 @@
 | 2026-11-30        | 4.1, 4.2 | CP3 TA feedback: the test designs now cover every use case of three features (the Planner, Parking Spots and Place Search, and Commute Profile), success and failure. Added end-to-end tests for the use cases that had none: `PlanningPreferencesTest`, `TripLifecycleTest`, `ParkingSpotTest` and `CommuteProfileTest`. The Plan Multimodal Trip and Preview Route rows follow the use cases' failure scenarios, which moved expected states into the main flow |
 | 2026-12-01        | 4.1, 4.2 | The front-end end-to-end tests run against a local backend started with `npm run dev` and `RATE_LIMITS_DISABLED=true`, not the deployed one, and the run steps now start it first; the test account only needs to have finished the questionnaire. Feature 4 is named Multimodal Trip Planning, as in Requirements_and_Design.md. |
 | 2026-12-01        | 4.1 | The e2e tests need a dedicated test account, since before each test most classes delete all of its parking spots, cancel any active trip, reset its planning preferences and add a car if it has none, so they no longer say they leave the account as they found it. |
+| 2026-12-01        | 2.1.1, 2.1.4, 2.2, 3.1, 4.1, 4.2 | Test review (issue #90): every back-end test now traces to a use case step, a non-functional requirement or an interface rule (new 2.1.4, with the table, the counts before and after, and what was removed and why). Removed unit tests that repeated API tests, merged trip-save validation tests that checked the same rule, replaced assertions on internal database calls with checks of the stored data, and grouped and annotated the bicycle Planner tests. The unit and NFR tests now run in GitHub Actions. Fixed the line links that had moved and listed the three unit test files that were missing. Added the View Trip History end-to-end test, moved the three fake-backend UI tests out of `e2e/`, and said which scenarios are still checked by hand and why |
+| 2026-12-01        | 2.1.4, 4.1, 4.2 | Rebased the test review (issue #90) onto PR #109. Where both changed the same test, #109's version was kept. The review's own Navigate Trip and Save Parking Spot end-to-end tests were dropped, since #109's `TripLifecycleTest`, `SaveParkingSpotTest` and `ParkingSpotTest` cover the same use cases, and `TripHistoryTest` now uses #109's shared `E2eApp`. 2.1.4 lists #109's new back-end tests and compares coverage with `main` at `295bb3f`; 4.2 adds View Trip History, mapped to the use case's current steps |
 
 ---
 
@@ -43,7 +45,7 @@
 
 #### 2.1.1. Tests
 
-Unit tests for the back end's own logic are in `backend/tests/unit/`. Run them with `cd backend; npm test -- tests/unit/`.
+Unit tests for the back end's own logic are in `backend/tests/unit/`. Run them with `cd backend; npm test -- tests/unit/`. They cover the team's own algorithms where the API tests can't cheaply reach every case (see 2.1.4); behaviour the use cases describe is tested once, through the API.
 
 | **File** | **What it tests** |
 | -------- | ----------------- |
@@ -62,41 +64,41 @@ Unit tests for the back end's own logic are in `backend/tests/unit/`. Run them w
 | `live-updates.test.ts` | Building the live update for a trip's legs and alerts, and the scheduled fallback (#87) |
 | `field-crypto.test.ts` | Encrypting and decrypting individual fields with authenticated encryption (issue #89) |
 
-`backend/tests/no-mock/translink-quota.test.ts` tests the daily TransLink request cap (`pacificDay` and `reserveTranslinkRequest`) against the real test database, so it runs with the unmocked API tests. It tests an internal function rather than an endpoint, so it isn't in the table below.
+`backend/tests/no-mock/translink-quota.test.ts` tests the daily TransLink request cap (`reserveTranslinkRequest`) against the real test database, so it runs with the unmocked API tests. It tests an internal function rather than an endpoint, so it isn't in the table below.
 
 | **Interface** | **Describe Group Location, No Mocks** | **Describe Group Location, With Mocks** | **Mocked Components** |
 | ------------- | ------------------------------------- | --------------------------------------- | --------------------- |
-| **POST /api/auth/google** | [`backend/tests/no-mock/auth.google.test.ts#L10`](../backend/tests/no-mock/auth.google.test.ts#L10) | [`backend/tests/mock/auth.google.test.ts#L49`](../backend/tests/mock/auth.google.test.ts#L49) | Google ID token verification (`OAuth2Client.verifyIdToken`), User DB, Session DB |
+| **POST /api/auth/google** | [`backend/tests/no-mock/auth.google.test.ts#L10`](../backend/tests/no-mock/auth.google.test.ts#L10) | [`backend/tests/mock/auth.google.test.ts#L34`](../backend/tests/mock/auth.google.test.ts#L34) | Google ID token verification (`OAuth2Client.verifyIdToken`), User DB, Session DB |
 | **POST /api/auth/sign-out** | [`backend/tests/no-mock/auth.sign-out.test.ts#L12`](../backend/tests/no-mock/auth.sign-out.test.ts#L12) | [`backend/tests/mock/auth.sign-out.test.ts#L19`](../backend/tests/mock/auth.sign-out.test.ts#L19) | Session DB |
 | **GET /api/users/me** | [`backend/tests/no-mock/users.me.test.ts#L11`](../backend/tests/no-mock/users.me.test.ts#L11) | [`backend/tests/mock/users.me.test.ts#L20`](../backend/tests/mock/users.me.test.ts#L20) | Session DB, User DB |
 | **GET /api/users/me/trips** | [`backend/tests/no-mock/users.trips.test.ts#L14`](../backend/tests/no-mock/users.trips.test.ts#L14) | [`backend/tests/mock/users.trips.test.ts#L19`](../backend/tests/mock/users.trips.test.ts#L19) | Trip DB |
 | **POST /api/users/me/trips** | [`backend/tests/no-mock/users.trips-save.test.ts#L39`](../backend/tests/no-mock/users.trips-save.test.ts#L39) | [`backend/tests/mock/users.trips-save.test.ts#L20`](../backend/tests/mock/users.trips-save.test.ts#L20) | Trip DB |
 | **PATCH /api/users/me/trips/:id** | [`backend/tests/no-mock/users.trips-update.test.ts#L22`](../backend/tests/no-mock/users.trips-update.test.ts#L22) | [`backend/tests/mock/users.trips-update.test.ts#L29`](../backend/tests/mock/users.trips-update.test.ts#L29) | Trip DB |
 | **DELETE /api/users/me/trips/:id** | [`backend/tests/no-mock/users.trips-delete.test.ts#L15`](../backend/tests/no-mock/users.trips-delete.test.ts#L15) | [`backend/tests/mock/users.trips-delete.test.ts#L29`](../backend/tests/mock/users.trips-delete.test.ts#L29) | Trip DB |
-| **PUT /api/users/me/profile** | [`backend/tests/no-mock/users.profile.test.ts#L31`](../backend/tests/no-mock/users.profile.test.ts#L31) | [`backend/tests/mock/users.profile.test.ts#L21`](../backend/tests/mock/users.profile.test.ts#L21) | User DB |
+| **PUT /api/users/me/profile** | [`backend/tests/no-mock/users.profile.test.ts#L32`](../backend/tests/no-mock/users.profile.test.ts#L32) | [`backend/tests/mock/users.profile.test.ts#L21`](../backend/tests/mock/users.profile.test.ts#L21) | User DB |
 | **PUT /api/users/me/gas-price** | [`backend/tests/no-mock/users.gas-price.test.ts#L11`](../backend/tests/no-mock/users.gas-price.test.ts#L11) | [`backend/tests/mock/users.gas-price.test.ts#L19`](../backend/tests/mock/users.gas-price.test.ts#L19) | User DB |
 | **DELETE /api/users/me** | [`backend/tests/no-mock/users.delete.test.ts#L17`](../backend/tests/no-mock/users.delete.test.ts#L17) | [`backend/tests/mock/users.delete.test.ts#L23`](../backend/tests/mock/users.delete.test.ts#L23) | User DB, Trip DB, Session DB, Google ID token verification (`OAuth2Client.verifyIdToken`, to sign in again after deleting) |
 | **GET /api/users/me/trips/:id/live/stream** | [`backend/tests/no-mock/users.trips-live-stream.test.ts#L28`](../backend/tests/no-mock/users.trips-live-stream.test.ts#L28) | [`backend/tests/mock/users.trips-live-stream.test.ts#L64`](../backend/tests/mock/users.trips-live-stream.test.ts#L64) (the first event), [`#L310`](../backend/tests/mock/users.trips-live-stream.test.ts#L310) (pushing updates) | TransLink GTFS-Realtime feeds (`fetch`), TransLink quota DB, Trip DB, the poller's clock |
 | **GET /api/users/me/parking-spots** | [`backend/tests/no-mock/users.parking-spots.test.ts#L16`](../backend/tests/no-mock/users.parking-spots.test.ts#L16) | [`backend/tests/mock/users.parking-spots.test.ts#L39`](../backend/tests/mock/users.parking-spots.test.ts#L39) | User DB |
-| **POST /api/users/me/parking-spots** | [`backend/tests/no-mock/users.parking-spots.test.ts#L62`](../backend/tests/no-mock/users.parking-spots.test.ts#L62) | [`backend/tests/mock/users.parking-spots.test.ts#L74`](../backend/tests/mock/users.parking-spots.test.ts#L74) | User DB |
-| **PUT /api/users/me/parking-spots/:id** | [`backend/tests/no-mock/users.parking-spots.test.ts#L275`](../backend/tests/no-mock/users.parking-spots.test.ts#L275) | [`backend/tests/mock/users.parking-spots.test.ts#L110`](../backend/tests/mock/users.parking-spots.test.ts#L110) | User DB |
-| **DELETE /api/users/me/parking-spots/:id** | [`backend/tests/no-mock/users.parking-spots.test.ts#L364`](../backend/tests/no-mock/users.parking-spots.test.ts#L364) | [`backend/tests/mock/users.parking-spots.test.ts#L166`](../backend/tests/mock/users.parking-spots.test.ts#L166) | User DB |
+| **POST /api/users/me/parking-spots** | [`backend/tests/no-mock/users.parking-spots.test.ts#L62`](../backend/tests/no-mock/users.parking-spots.test.ts#L62) | [`backend/tests/mock/users.parking-spots.test.ts#L73`](../backend/tests/mock/users.parking-spots.test.ts#L73) | User DB |
+| **PUT /api/users/me/parking-spots/:id** | [`backend/tests/no-mock/users.parking-spots.test.ts#L275`](../backend/tests/no-mock/users.parking-spots.test.ts#L275) | [`backend/tests/mock/users.parking-spots.test.ts#L108`](../backend/tests/mock/users.parking-spots.test.ts#L108) | User DB |
+| **DELETE /api/users/me/parking-spots/:id** | [`backend/tests/no-mock/users.parking-spots.test.ts#L364`](../backend/tests/no-mock/users.parking-spots.test.ts#L364) | [`backend/tests/mock/users.parking-spots.test.ts#L164`](../backend/tests/mock/users.parking-spots.test.ts#L164) | User DB |
 | **GET /api/vehicles/makes** | [`backend/tests/no-mock/vehicles.test.ts#L14`](../backend/tests/no-mock/vehicles.test.ts#L14) | _None: nothing external can fail_ | _None_ |
 | **GET /api/vehicles/makes/:make/models** | [`backend/tests/no-mock/vehicles.test.ts#L43`](../backend/tests/no-mock/vehicles.test.ts#L43) | _None: nothing external can fail_ | _None_ |
 | **GET /health** | [`backend/tests/no-mock/health.test.ts#L10`](../backend/tests/no-mock/health.test.ts#L10), [`backend/tests/no-mock/database-down.test.ts#L31`](../backend/tests/no-mock/database-down.test.ts#L31) | _None: the outage is real, see the next rows_ | _None_ |
 | **Rate limits, every `/api` endpoint** (issue #89) | [`backend/tests/no-mock/rate-limits.test.ts#L23`](../backend/tests/no-mock/rate-limits.test.ts#L23) (per user, sign-in, per address) | [`backend/tests/mock/routes.plan-limits.test.ts#L65`](../backend/tests/mock/routes.plan-limits.test.ts#L65) (plan limits and caps) | Google Routes API (`fetch`), the clock (`Date` only) |
 | **Google calls from `POST /api/routes/plan`** (issue #89) | _None: Google must be faked to control its speed and errors_ | [`backend/tests/mock/routes.plan-google.test.ts#L43`](../backend/tests/mock/routes.plan-google.test.ts#L43) | Google Routes API (`fetch`) |
 | **MongoDB unreachable, every signed-in endpoint** (issue #89) | [`backend/tests/no-mock/database-down.test.ts#L31`](../backend/tests/no-mock/database-down.test.ts#L31) (a real disconnect and reconnect) | [`backend/tests/mock/database-down.test.ts#L37`](../backend/tests/mock/database-down.test.ts#L37) | Session DB, User DB (network and server-selection errors) |
-| **Session expiry, every signed-in endpoint** (issue #89) | [`backend/tests/no-mock/sessions.expiry-indexes.test.ts#L10`](../backend/tests/no-mock/sessions.expiry-indexes.test.ts#L10) (expiry indexes) | [`backend/tests/mock/auth.session-expiry.test.ts#L45`](../backend/tests/mock/auth.session-expiry.test.ts#L45) | Google ID token verification (`OAuth2Client.verifyIdToken`), the clock (`Date` only) |
-| **User data at rest, every endpoint that saves user data** (issue #89) | [`backend/tests/no-mock/encryption-migration.test.ts#L75`](../backend/tests/no-mock/encryption-migration.test.ts#L75) (data saved before encryption, and the migration) | [`backend/tests/mock/encryption-at-rest.test.ts#L64`](../backend/tests/mock/encryption-at-rest.test.ts#L64) | Google ID token verification (`OAuth2Client.verifyIdToken`) |
-| **POST /api/routes/plan** | [`backend/tests/no-mock/routes.plan.test.ts#L28`](../backend/tests/no-mock/routes.plan.test.ts#L28) | [`backend/tests/mock/routes.plan.test.ts#L221`](../backend/tests/mock/routes.plan.test.ts#L221) | Google Routes API (`fetch`), User DB for saved parking spots |
+| **Session expiry, every signed-in endpoint** (issue #89) | [`backend/tests/no-mock/sessions.expiry-indexes.test.ts#L10`](../backend/tests/no-mock/sessions.expiry-indexes.test.ts#L10) (expiry indexes) | [`backend/tests/mock/auth.session-expiry.test.ts#L36`](../backend/tests/mock/auth.session-expiry.test.ts#L36) | Google ID token verification (`OAuth2Client.verifyIdToken`), the clock (`Date` only) |
+| **User data at rest, every endpoint that saves user data** (issue #89) | [`backend/tests/no-mock/encryption-migration.test.ts#L75`](../backend/tests/no-mock/encryption-migration.test.ts#L75) (data saved before encryption, and the migration) | [`backend/tests/mock/encryption-at-rest.test.ts#L54`](../backend/tests/mock/encryption-at-rest.test.ts#L54) | Google ID token verification (`OAuth2Client.verifyIdToken`) |
+| **POST /api/routes/plan** | [`backend/tests/no-mock/routes.plan.test.ts#L28`](../backend/tests/no-mock/routes.plan.test.ts#L28) | [`backend/tests/mock/routes.plan.test.ts#L571`](../backend/tests/mock/routes.plan.test.ts#L571) | Google Routes API (`fetch`), User DB for saved parking spots |
 | **PUT /api/users/me/planning-preferences** | [`backend/tests/no-mock/users.planning-preferences.test.ts#L12`](../backend/tests/no-mock/users.planning-preferences.test.ts#L12) | [`backend/tests/mock/users.planning-preferences.test.ts#L19`](../backend/tests/mock/users.planning-preferences.test.ts#L19) | User DB |
 
 "No mocks" tests run against a real MongoDB (the same `mongo:7.0` image deployed on the VM). The sign-in tests that need Google to accept a token are in the mocked group, because automated tests can't get a real Google ID token. Every other test signs users in by adding a user and session straight to the test database (`backend/tests/helpers/auth.ts`), so it doesn't need Google.
 
 The stream tests start the app on a local port and read the stream with Node's `http` client (`backend/tests/helpers/live-stream.ts`), since supertest waits for a response to end and a stream doesn't. The unmocked `GET /api/users/me/trips/:id/live/stream` tests run with no TransLink API key (`tests/setup/env.ts` clears it, so no test can use a real key from `backend/.env`), so every first event is the scheduled fallback with `live: false`. They also check that the update lists no legs once the transit is done, that a bad `fromLeg` gets `400`, a planned or completed trip `409`, another user's or an unknown trip `404`, and that a session is required. The mocked tests fake TransLink's feeds by mocking `fetch`. The first group checks the first event: live times and alerts, a run TransLink cancelled, sharing one poll between connections, polling only alerts once no transit leg is left, TransLink refusing a feed (`429`, `403`) or failing (`500`, a network error), the daily request cap, no API key, database failures while counting a request or loading the trip, and that the API key is never logged or returned. The second group runs the poller and the stream's checks on a fake clock: the first update comes as soon as the stream opens, a new delay is pushed without the app asking, nothing but a heartbeat every 20 s is sent while the update is unchanged, the stream's timer is cleared when the app disconnects (and the poller stops polling TransLink within its 2-minute window), and the stream ends when the trip is completed elsewhere or a check fails.
 
-The bicycle Planner tests (#88) are the five tests from [`backend/tests/mock/routes.plan.test.ts#L217`](../backend/tests/mock/routes.plan.test.ts#L217), above the mocked describe group: bicycle only (its time doesn't count toward the longest walk), a bicycle route over the distance limit, Bike → Transit (including a farther station winning on total time and a station route over the limit), and Transit → Bike with its retrieval buffer and zero bicycle cost.
+The bicycle Planner tests (#88) are the describe group "Mocked: POST /api/routes/plan bicycle routes" at [`backend/tests/mock/routes.plan.test.ts#L222`](../backend/tests/mock/routes.plan.test.ts#L222): bicycle only (its time doesn't count toward the longest walk), a bicycle route over the distance limit, Bike → Transit (including a farther station winning on total time and a station route over the limit), and Transit → Bike with its retrieval buffer and zero bicycle cost. The groups at [`#L1500`](../backend/tests/mock/routes.plan.test.ts#L1500) and [`#L1557`](../backend/tests/mock/routes.plan.test.ts#L1557) cover transit-only alternatives and bikes at transit stops.
 
 The vehicle list endpoints have no mocked group. Their data is `backend/src/data/vehicles.json`, a file in the repo loaded once at startup, so beyond the session check (already covered by the mocked `GET /api/users/me` tests) there is nothing external that can fail.
 
@@ -130,9 +132,446 @@ This is the last commit on `main` that changes code, with the Planner (#72), Pla
 
    One unmocked `POST /api/routes/plan` test checks the geometry of a real Google route, so it only runs with `RUN_LIVE_ROUTE_GEOMETRY_TESTS=true` and a real `GOOGLE_ROUTES_API_KEY`, and the runs report it as 1 skipped test otherwise. Every other test needs no API keys: Google and TransLink are stubbed where a test needs them, and the test setup clears `TRANSLINK_API_KEY`.
 
+#### 2.1.4. Test Review: What Each Test Checks (issue #90)
+
+For M3, every back-end test was checked against the specification in [Requirements_and_Design.md](Requirements_and_Design.md): the formal use cases (3.5), the use cases they belong to (3.4), the non-functional requirements (3.7), and the interfaces and their errors (4.1). The review followed three rules:
+
+- **A behaviour the spec describes is tested once, through the API.** The mocked and unmocked API tests call the endpoints the app calls, so they test what the user sees, and they are the runs whose coverage counts here. A unit test that repeats an API test's input and check was removed ([Google, "Prefer Testing Public APIs Over Implementation-Detail Classes"](https://testing.googleblog.com/2015/01/testing-on-toilet-prefer-testing-public.html)).
+- **Unit tests stay for the team's own logic the API can't cheaply reach**, such as pruning and its lower bounds, ranking ties, fares by zone, decoding TransLink's feeds and matching their runs, and the encryption helpers. That is where a class "is complex enough that testing the public API can't reveal its problems" (same source).
+- **Mocks stand in only for what the team doesn't control** (Google, TransLink, Google sign-in, and MongoDB failing), and tests check results (the status, the body, and what is stored), not which internal calls ran. Assertions on the call counts and arguments of internal Mongoose methods were replaced by checks of the stored data, since they fail on any refactor without a change in behaviour ([Google, "Change-Detector Tests Considered Harmful"](https://testing.googleblog.com/2015/01/testing-on-toilet-change-detector-tests.html)). Counts of calls to Google and TransLink stay: they are how the retry rule, the call cap, pruning (NFR 1) and the TransLink quota are observed.
+
+**Test counts before and after** (executed cases, counting each `test.each` row; before is `main` at `95b2c26`):
+
+| **Suite** | **Before** | **After** | **Change** |
+| --------- | ---------- | --------- | ---------- |
+| Mocked and unmocked API tests (`tests/mock/`, `tests/no-mock/`) | 262 (1 skipped) | 256 (1 skipped) | −6 |
+| Unit tests (`tests/unit/`) | 143 | 127 | −16 |
+| NFR tests (`tests/nfr/`) | 4 | 4 | 0 |
+| **Total** | **409** | **387** | **−22** |
+
+**Removed or merged, and why:**
+
+| **Test (before)** | **Why** |
+| ----------------- | ------- |
+| `mock/routes.plan`: "Returns 503 after Google fails twice" | Same as "Retries a Google 5xx once" in `mock/routes.plan-google` (UC1 5d) |
+| `no-mock/translink-quota`: "pacificDay uses the date in Vancouver" | Same moments and dates as `unit/bc-time`'s `bcDay` test; `pacificDay` was an alias of `bcDay` and was removed from the code |
+| `no-mock/translink-quota`: "counts 0 for a new day" | Only tested `translinkRequestsOn`, which only tests called; removed from the code |
+| `no-mock/users.trips-save`: "Cost breakdown that doesn't add up", "Distance that doesn't add up" | Merged into "Totals that don't add up are rejected": one rule, three cases |
+| `no-mock/users.trips-save`: "Invalid leg is rejected" | Its unknown mode joined "Invalid leg fields are rejected"; its bad coordinate was already in "Invalid places are rejected" |
+| `unit/route-legs`: merging walks, absorbing a trivial walk, stop labels | Same input and checks as `mock/routes.plan`'s "Merges consecutive walking steps" and "Merges short walks into the ride next to them" |
+| `unit/planner.core`: `pickThree` "returns only the earliest route when every route is late" | Same as `mock/routes.plan`'s "Returns the earliest route when every route is late" |
+| `unit/planner.core`: `scheduleBikeTransit` lock-up and retrieval buffers | The bicycle API tests check both buffers in the route's total time |
+| `unit/live-updates`: "says not live once the feeds are stale", "needs only alerts once the transit is done", and five rows of "falls back when trip updates are …" | Same as `mock/users.trips-live`'s stale, refused, failed, undecodable, capped and no-key cases and "polls only alerts once no transit leg is left" |
+| `unit/live-feeds`: "reports a fetch that throws as failed" | Same as `mock/users.trips-live`'s "does not ask TransLink when the quota cannot be checked" |
+| `unit/planning-modes` (2 tests) | Snapshots of constant lists; a new user's default modes, Bike included, are checked by `GET /api/users/me` |
+
+Trimmed rather than removed: `unit/planner.core`'s fare and `filterChains` tests keep only the cases the API tests don't have (a three-zone contactless fare, daily and unknown parking, leaving in the past); `unit/live-updates`' cancelled-run test keeps the skipped-stop case; `unit/route-legs`' turn order test keeps the drive case; and `unit/bc-time` no longer checks the offset constant itself.
+
+**Other changes from the review:** the seven bicycle tests in `mock/routes.plan` were outside any describe group and are now in "Mocked: POST /api/routes/plan bicycle routes"; every API test has its input, status, behaviour and output comments; the five copies of the Google sign-in fake are one helper (`acceptGoogleSignIn` in `tests/helpers/auth.ts`); and the timetabled transit alternatives test, whose timetable is fixed on 2026-11-30, pins the clock to that morning, since it failed on every run from 2026-12-01. The GitHub Actions job now also runs the unit and NFR tests (2.2).
+
+**Coverage** of the combined API run is unchanged: the same 217 statements, 406 branches and 29 functions are uncovered before and after. The percentages moved by 0.02 points only because the removed `pacificDay` and `translinkRequestsOn` were covered lines.
+
+| **Combined run** | **Statements** | **Branches** | **Functions** | **Lines** |
+| ---------------- | -------------- | ------------ | ------------- | --------- |
+| Before (`main` at `95b2c26`, with the clock fix) | 92.53% (2689/2906) | 81.71% (1814/2220) | 94.77% (526/555) | 95.07% (2372/2495) |
+| After | 92.51% (2684/2901) | 81.69% (1812/2218) | 94.75% (524/553) | 95.06% (2367/2490) |
+| `main` at `295bb3f` (PR #109) | 92.78% (2741/2954) | 81.86% (1837/2244) | 95.18% (534/561) | 95.26% (2416/2536) |
+| This review rebased onto `295bb3f` | 92.77% (2736/2949) | 81.84% (1835/2242) | 95.16% (532/559) | 95.25% (2411/2531) |
+
+The review was rebased onto PR #109 (live updates over Server-Sent Events, test clocks pinned to 2037, and `RATE_LIMITS_DISABLED`). Where both changed the same test, #109's version was kept, with only the review's `pacificDay` → `bcDay` rename applied. The counts above were taken before the rebase; #109 adds 10 more back-end tests (`mock/rate-limits-disabled` and the stream tests in `mock/users.trips-live-stream`), which the table below includes. After the rebase, the same statements, branches and functions are uncovered in every file as on `main`.
+
+**What each back-end test checks.** "UC" is a formal use case in 3.5 and its step; "Use case" is one of the use cases in 3.4; "§4.1" is an interface rule in 4.1. The front-end tests are mapped step by step in 4.2.
+
+<details>
+<summary>All 379 back-end tests, a <code>test.each</code> counted once (click to expand)</summary>
+
+| **File** | **Test** | **Checks** |
+| -------- | -------- | ---------- |
+| [`mock/auth.google`](../backend/tests/mock/auth.google.test.ts#L40) | New user gets an account and a session | Use case 1 Sign In with Google: an account is created on first sign-in |
+| [`mock/auth.google`](../backend/tests/mock/auth.google.test.ts#L75) | Returning user does not get a duplicate account | Use case 1 Sign In with Google: an account is created on first sign-in |
+| [`mock/auth.google`](../backend/tests/mock/auth.google.test.ts#L95) | Concurrent first sign-ins create only one account | Use case 1 Sign In with Google: an account is created on first sign-in |
+| [`mock/auth.google`](../backend/tests/mock/auth.google.test.ts#L115) | Google account without a name or photo | Use case 1 Sign In with Google: an account is created on first sign-in |
+| [`mock/auth.google`](../backend/tests/mock/auth.google.test.ts#L129) | Google rejects the token or omits the email | Use case 1 Sign In with Google: an invalid Google token gives 401 |
+| [`mock/auth.google`](../backend/tests/mock/auth.google.test.ts#L153) | Database error while saving the user | §4.1 interface errors: a database failure gives 500 and changes nothing |
+| [`mock/auth.google`](../backend/tests/mock/auth.google.test.ts#L169) | Database error while creating the session | §4.1 interface errors: a database failure gives 500 and changes nothing |
+| [`mock/auth.session-expiry`](../backend/tests/mock/auth.session-expiry.test.ts#L42) | Ends a session unused for 30 days | NFR 2 Security: a session ends after 30 days unused and 90 days after sign-in |
+| [`mock/auth.session-expiry`](../backend/tests/mock/auth.session-expiry.test.ts#L60) | Keeps a session in use alive past 30 days, but ends it 90 days after sign-in | NFR 2 Security: a session ends after 30 days unused and 90 days after sign-in |
+| [`mock/auth.session-expiry`](../backend/tests/mock/auth.session-expiry.test.ts#L80) | Lets the user sign in again after expiry | NFR 2 Security: a session ends after 30 days unused and 90 days after sign-in |
+| [`mock/auth.sign-out`](../backend/tests/mock/auth.sign-out.test.ts#L25) | Database error while deleting the session | §4.1 interface errors: a database failure gives 500 and changes nothing |
+| [`mock/database-down`](../backend/tests/mock/database-down.test.ts#L43) | Returns 503 when %s during the session lookup | §4.1: every signed-in endpoint gives 503 while MongoDB is unreachable (#89) |
+| [`mock/database-down`](../backend/tests/mock/database-down.test.ts#L58) | Returns 503 when %s while loading user data | §4.1: every signed-in endpoint gives 503 while MongoDB is unreachable (#89) |
+| [`mock/encryption-at-rest`](../backend/tests/mock/encryption-at-rest.test.ts#L60) | Stores no personal data in plaintext | NFR 2 Security: all stored user data is encrypted |
+| [`mock/encryption-at-rest`](../backend/tests/mock/encryption-at-rest.test.ts#L78) | Returns the saved data unchanged | NFR 2 Security: all stored user data is encrypted |
+| [`mock/encryption-at-rest`](../backend/tests/mock/encryption-at-rest.test.ts#L108) | Finds the account again by its hashed Google ID | NFR 2 Security: all stored user data is encrypted |
+| [`mock/encryption-at-rest`](../backend/tests/mock/encryption-at-rest.test.ts#L122) | Signs in an account saved before encryption | NFR 2 Security: all stored user data is encrypted |
+| [`mock/encryption-at-rest`](../backend/tests/mock/encryption-at-rest.test.ts#L141) | Still refuses a duplicate place | NFR 2 Security: all stored user data is encrypted |
+| [`mock/encryption-at-rest`](../backend/tests/mock/encryption-at-rest.test.ts#L155) | Won't open a value copied from another account | NFR 2 Security: all stored user data is encrypted |
+| [`mock/rate-limits-disabled`](../backend/tests/mock/rate-limits-disabled.test.ts#L64) | Turns off the per-address /api limit | NFR 2 Security: the limits can be turned off for local test runs, never in production |
+| [`mock/rate-limits-disabled`](../backend/tests/mock/rate-limits-disabled.test.ts#L77) | Turns off the per-user signed-in limit | NFR 2 Security: the limits can be turned off for local test runs, never in production |
+| [`mock/rate-limits-disabled`](../backend/tests/mock/rate-limits-disabled.test.ts#L93) | Turns off the per-user plan limit | NFR 2 Security: the limits can be turned off for local test runs, never in production |
+| [`mock/rate-limits-disabled`](../backend/tests/mock/rate-limits-disabled.test.ts#L109) | Is ignored in production | NFR 2 Security: the limits can be turned off for local test runs, never in production |
+| [`mock/routes.plan-google`](../backend/tests/mock/routes.plan-google.test.ts#L49) | Never has more than 20 Google calls in flight | NFR 2 Security: at most 20 Google calls in flight, each waiting at most 2 s |
+| [`mock/routes.plan-google`](../backend/tests/mock/routes.plan-google.test.ts#L64) | Returns 503 when a Google call can't get a slot within 2 s | NFR 2 Security: at most 20 Google calls in flight, each waiting at most 2 s |
+| [`mock/routes.plan-google`](../backend/tests/mock/routes.plan-google.test.ts#L81) | Does not retry a Google %i | UC1 Plan Multimodal Trip 5d: Google Routes can't be reached, even after one retry (no retry after a 4xx) |
+| [`mock/routes.plan-google`](../backend/tests/mock/routes.plan-google.test.ts#L96) | Retries a Google 5xx once | UC1 Plan Multimodal Trip 5d: Google Routes can't be reached, even after one retry (no retry after a 4xx) |
+| [`mock/routes.plan-google`](../backend/tests/mock/routes.plan-google.test.ts#L111) | Retries a network failure once | UC1 Plan Multimodal Trip 5d: Google Routes can't be reached, even after one retry (no retry after a 4xx) |
+| [`mock/routes.plan-limits`](../backend/tests/mock/routes.plan-limits.test.ts#L71) | Refuses one user's 11th plan within a minute | NFR 2 Security: per-user, per-address and shared plan limits |
+| [`mock/routes.plan-limits`](../backend/tests/mock/routes.plan-limits.test.ts#L92) | Lets a different user plan in that same minute | NFR 2 Security: per-user, per-address and shared plan limits |
+| [`mock/routes.plan-limits`](../backend/tests/mock/routes.plan-limits.test.ts#L110) | Lets the user plan again after the minute passes | NFR 2 Security: per-user, per-address and shared plan limits |
+| [`mock/routes.plan-limits`](../backend/tests/mock/routes.plan-limits.test.ts#L128) | Refuses one user's 21st plan in a day | NFR 2 Security: per-user, per-address and shared plan limits |
+| [`mock/routes.plan-limits`](../backend/tests/mock/routes.plan-limits.test.ts#L150) | Refuses the 61st plan of the day across all users | NFR 2 Security: per-user, per-address and shared plan limits |
+| [`mock/routes.plan-limits`](../backend/tests/mock/routes.plan-limits.test.ts#L177) | Refuses plans past the monthly cap until the 1st of next month | NFR 2 Security: per-user, per-address and shared plan limits |
+| [`mock/routes.plan-limits`](../backend/tests/mock/routes.plan-limits.test.ts#L199) | Keeps the shared counts after a restart | NFR 2 Security: per-user, per-address and shared plan limits |
+| [`mock/routes.plan-limits`](../backend/tests/mock/routes.plan-limits.test.ts#L216) | Holds the per-user limit against a concurrent burst | NFR 2 Security: per-user, per-address and shared plan limits |
+| [`mock/routes.plan-limits`](../backend/tests/mock/routes.plan-limits.test.ts#L237) | Holds the shared daily cap against a concurrent burst | NFR 2 Security: per-user, per-address and shared plan limits |
+| [`mock/routes.plan-limits`](../backend/tests/mock/routes.plan-limits.test.ts#L259) | Refuses the 31st plan in an hour from one address | NFR 2 Security: per-user, per-address and shared plan limits |
+| [`mock/routes.plan`](../backend/tests/mock/routes.plan.test.ts#L228) | Plans a bicycle-only journey and keeps bicycle time out of the walking limit | UC1 Plan Multimodal Trip 5: Bike, Bike → Transit and Transit → Bike routes (#88) |
+| [`mock/routes.plan`](../backend/tests/mock/routes.plan.test.ts#L268) | Drops bicycle routes whose routed distance exceeds the bicycle-only limit and says it is too far | UC1 Plan Multimodal Trip 5: Bike, Bike → Transit and Transit → Bike routes (#88) |
+| [`mock/routes.plan`](../backend/tests/mock/routes.plan.test.ts#L285) | Drops an over-limit bike-only ride at screening, without asking for its details | UC1 Plan Multimodal Trip 5: Bike, Bike → Transit and Transit → Bike routes (#88) |
+| [`mock/routes.plan`](../backend/tests/mock/routes.plan.test.ts#L302) | Allows a bike-only ride longer than the bike-to-transit limit | UC1 Plan Multimodal Trip 5: Bike, Bike → Transit and Transit → Bike routes (#88) |
+| [`mock/routes.plan`](../backend/tests/mock/routes.plan.test.ts#L320) | Plans bicycle-to-transit and prefers a farther station when its full journey is faster | UC1 Plan Multimodal Trip 5: Bike, Bike → Transit and Transit → Bike routes (#88) |
+| [`mock/routes.plan`](../backend/tests/mock/routes.plan.test.ts#L370) | Rejects an over-limit station route and compares the remaining bicycle-transit alternatives | UC1 Plan Multimodal Trip 5: Bike, Bike → Transit and Transit → Bike routes (#88) |
+| [`mock/routes.plan`](../backend/tests/mock/routes.plan.test.ts#L408) | Plans transit-to-bicycle with the retrieval buffer and zero bicycle cost | UC1 Plan Multimodal Trip 5: Bike, Bike → Transit and Transit → Bike routes (#88) |
+| [`mock/routes.plan`](../backend/tests/mock/routes.plan.test.ts#L577) | Replaces a selected candidate with no detailed route | UC1 Plan Multimodal Trip 6: a pick that turns out late or has no route is replaced |
+| [`mock/routes.plan`](../backend/tests/mock/routes.plan.test.ts#L670) | Plans a saved-spot Drive-to-Transit chain and baselines | UC1 Plan Multimodal Trip 5: driving the whole way, transit the whole way, and through a saved spot |
+| [`mock/routes.plan`](../backend/tests/mock/routes.plan.test.ts#L762) | Plans a transit-only baseline | UC1 Plan Multimodal Trip 5: driving the whole way, transit the whole way, and through a saved spot |
+| [`mock/routes.plan`](../backend/tests/mock/routes.plan.test.ts#L795) | Merges consecutive walking steps in the plan response | UC2 Preview Route 2: each leg on the map and the timeline |
+| [`mock/routes.plan`](../backend/tests/mock/routes.plan.test.ts#L873) | Returns turn-by-turn steps for a drive leg | UC3 Navigate Trip 3: the next turn on a drive or walk leg |
+| [`mock/routes.plan`](../backend/tests/mock/routes.plan.test.ts#L914) | Returns turn-by-turn steps for walk legs only | UC3 Navigate Trip 3: the next turn on a drive or walk leg |
+| [`mock/routes.plan`](../backend/tests/mock/routes.plan.test.ts#L932) | Drops a route with a walking stretch longer than the saved max walk | UC1 Plan Multimodal Trip 3: the longest walk |
+| [`mock/routes.plan`](../backend/tests/mock/routes.plan.test.ts#L944) | Keeps a route whose walking is split into stretches under the max | UC1 Plan Multimodal Trip 3: the longest walk |
+| [`mock/routes.plan`](../backend/tests/mock/routes.plan.test.ts#L957) | Uses the request's max walk over the saved one | UC1 Plan Multimodal Trip 3: the longest walk |
+| [`mock/routes.plan`](../backend/tests/mock/routes.plan.test.ts#L971) | Uses a transit alternative when the first route walks too far | UC1 Plan Multimodal Trip 3: the longest walk |
+| [`mock/routes.plan`](../backend/tests/mock/routes.plan.test.ts#L1006) | Never prices transit from a spot that cannot win | NFR 1 Planning Response Time: pruning spots that can’t win, so fewer Google calls |
+| [`mock/routes.plan`](../backend/tests/mock/routes.plan.test.ts#L1041) | Skips spots Google finds no drive to or transit from | UC1 Plan Multimodal Trip 5c: no route exists for a mode |
+| [`mock/routes.plan`](../backend/tests/mock/routes.plan.test.ts#L1069) | Counts each vehicle change as a transfer and sends short line names | UC1 Plan Multimodal Trip 6: up to three labelled routes with transfers |
+| [`mock/routes.plan`](../backend/tests/mock/routes.plan.test.ts#L1092) | Sends each transit line its stop locations and scheduled times | UC3 Navigate Trip 6: transit legs carry what live updates match |
+| [`mock/routes.plan`](../backend/tests/mock/routes.plan.test.ts#L1125) | Retries a transient Google error once | UC1 Plan Multimodal Trip 5d: Google Routes can't be reached, even after one retry |
+| [`mock/routes.plan`](../backend/tests/mock/routes.plan.test.ts#L1142) | Returns 503 after the route service times out twice | UC1 Plan Multimodal Trip 5d: Google Routes can't be reached, even after one retry |
+| [`mock/routes.plan`](../backend/tests/mock/routes.plan.test.ts#L1159) | Returns an empty options list when Google finds no route | UC1 Plan Multimodal Trip 5c: no route exists for a mode |
+| [`mock/routes.plan`](../backend/tests/mock/routes.plan.test.ts#L1174) | Returns no options when the detailed route has no geometry | UC1 Plan Multimodal Trip 5c: no route exists for a mode |
+| [`mock/routes.plan`](../backend/tests/mock/routes.plan.test.ts#L1188) | Handles a database error while loading parking spots | §4.1 interface errors: a database failure gives 500 and changes nothing |
+| [`mock/routes.plan`](../backend/tests/mock/routes.plan.test.ts#L1210) | Handles a database error | §4.1 interface errors: a database failure gives 500 and changes nothing |
+| [`mock/routes.plan`](../backend/tests/mock/routes.plan.test.ts#L1229) | Plans backward from an arrive-by time | UC1 Plan Multimodal Trip 3–5: Arrive by, scheduled back from the deadline |
+| [`mock/routes.plan`](../backend/tests/mock/routes.plan.test.ts#L1263) | Returns the earliest route when every route is late | UC1 Plan Multimodal Trip 3–5: Arrive by, scheduled back from the deadline |
+| [`mock/routes.plan`](../backend/tests/mock/routes.plan.test.ts#L1287) | Replaces picks that turn out late with on-time spots | UC1 Plan Multimodal Trip 6: a pick that turns out late or has no route is replaced |
+| [`mock/routes.plan`](../backend/tests/mock/routes.plan.test.ts#L1323) | Returns the earliest late route when every pick turns out late | UC1 Plan Multimodal Trip 3–5: Arrive by, scheduled back from the deadline |
+| [`mock/routes.plan`](../backend/tests/mock/routes.plan.test.ts#L1350) | Drops a chain that would park overnight where it is not allowed | UC1 Plan Multimodal Trip 5: driving to nearby saved spots, then transit |
+| [`mock/routes.plan`](../backend/tests/mock/routes.plan.test.ts#L1376) | Merges short walks into the ride next to them | UC2 Preview Route 2: each leg on the map and the timeline |
+| [`mock/routes.plan`](../backend/tests/mock/routes.plan.test.ts#L1393) | Mocked: POST /api/routes/plan (test.each) | UC1 Plan Multimodal Trip 5: priced by the user's fare type |
+| [`mock/routes.plan`](../backend/tests/mock/routes.plan.test.ts#L1518) | Returns up to three transit routes ordered by real arrival, each labelled | UC1 Plan Multimodal Trip 6: up to three labelled routes with transfers |
+| [`mock/routes.plan`](../backend/tests/mock/routes.plan.test.ts#L1576) | Bikes straight to the R4 stop on 41st Ave instead of a SkyTrain station | UC1 Plan Multimodal Trip 5: Bike, Bike → Transit and Transit → Bike routes (#88) |
+| [`mock/routes.plan`](../backend/tests/mock/routes.plan.test.ts#L1671) | Offers bringing the bike aboard, biking both ends | UC1 Plan Multimodal Trip 5: Bike, Bike → Transit and Transit → Bike routes (#88) |
+| [`mock/routes.plan`](../backend/tests/mock/routes.plan.test.ts#L1687) | Leaves out bringing the bike aboard a westbound Expo Line train in the morning rush | UC1 Plan Multimodal Trip 5: Bike, Bike → Transit and Transit → Bike routes (#88) |
+| [`mock/users.delete`](../backend/tests/mock/users.delete.test.ts#L29) | Signing in again creates a new account | Use case 3 Delete Account: signing in again starts a new account |
+| [`mock/users.delete`](../backend/tests/mock/users.delete.test.ts#L49) | Database error while deleting the user | §4.1 interface errors: a database failure gives 500 and changes nothing |
+| [`mock/users.delete`](../backend/tests/mock/users.delete.test.ts#L66) | Database error while deleting the trips | §4.1 interface errors: a database failure gives 500 and changes nothing |
+| [`mock/users.delete`](../backend/tests/mock/users.delete.test.ts#L88) | Database error while deleting the sessions | §4.1 interface errors: a database failure gives 500 and changes nothing |
+| [`mock/users.gas-price`](../backend/tests/mock/users.gas-price.test.ts#L25) | Database error while saving | §4.1 interface errors: a database failure gives 500 and changes nothing |
+| [`mock/users.gas-price`](../backend/tests/mock/users.gas-price.test.ts#L46) | Account deleted while saving | NFR 2 Security: a session whose user was deleted gives 401 |
+| [`mock/users.me`](../backend/tests/mock/users.me.test.ts#L26) | Database error while finding the session | §4.1 interface errors: a database failure gives 500 and changes nothing |
+| [`mock/users.me`](../backend/tests/mock/users.me.test.ts#L41) | Database error while finding the user | §4.1 interface errors: a database failure gives 500 and changes nothing |
+| [`mock/users.parking-spots`](../backend/tests/mock/users.parking-spots.test.ts#L45) | Database error while listing | §4.1 interface errors: a database failure gives 500 and changes nothing |
+| [`mock/users.parking-spots`](../backend/tests/mock/users.parking-spots.test.ts#L60) | Account deleted while listing | NFR 2 Security: a session whose user was deleted gives 401 |
+| [`mock/users.parking-spots`](../backend/tests/mock/users.parking-spots.test.ts#L79) | Database error while saving | §4.1 interface errors: a database failure gives 500 and changes nothing |
+| [`mock/users.parking-spots`](../backend/tests/mock/users.parking-spots.test.ts#L95) | Account deleted while saving | NFR 2 Security: a session whose user was deleted gives 401 |
+| [`mock/users.parking-spots`](../backend/tests/mock/users.parking-spots.test.ts#L114) | Database error while editing | §4.1 interface errors: a database failure gives 500 and changes nothing |
+| [`mock/users.parking-spots`](../backend/tests/mock/users.parking-spots.test.ts#L132) | Account deleted while editing | NFR 2 Security: a session whose user was deleted gives 401 |
+| [`mock/users.parking-spots`](../backend/tests/mock/users.parking-spots.test.ts#L150) | Spot deleted while editing | Use case 16 Edit Parking Spot: a spot removed meanwhile is not found |
+| [`mock/users.parking-spots`](../backend/tests/mock/users.parking-spots.test.ts#L170) | Database error while deleting | §4.1 interface errors: a database failure gives 500 and changes nothing |
+| [`mock/users.planning-preferences`](../backend/tests/mock/users.planning-preferences.test.ts#L25) | Handles a database error | §4.1 interface errors: a database failure gives 500 and changes nothing |
+| [`mock/users.planning-preferences`](../backend/tests/mock/users.planning-preferences.test.ts#L43) | Handles an account deleted during the update | NFR 2 Security: a session whose user was deleted gives 401 |
+| [`mock/users.profile`](../backend/tests/mock/users.profile.test.ts#L27) | Database error while saving | §4.1 interface errors: a database failure gives 500 and changes nothing |
+| [`mock/users.profile`](../backend/tests/mock/users.profile.test.ts#L45) | Account deleted while saving | NFR 2 Security: a session whose user was deleted gives 401 |
+| [`mock/users.trips-delete`](../backend/tests/mock/users.trips-delete.test.ts#L35) | Database error while deleting | §4.1 interface errors: a database failure gives 500 and changes nothing |
+| [`mock/users.trips-delete`](../backend/tests/mock/users.trips-delete.test.ts#L53) | Database error while explaining a rejected delete | §4.1 interface errors: a database failure gives 500 and changes nothing |
+| [`mock/users.trips-live-stream`](../backend/tests/mock/users.trips-live-stream.test.ts#L73) | returns live times and alerts for the active trip | UC3 Navigate Trip 6: delays, cancellations and alerts on the trip's lines |
+| [`mock/users.trips-live-stream`](../backend/tests/mock/users.trips-live-stream.test.ts#L112) | marks a leg whose run TransLink cancelled | UC3 Navigate Trip 6: delays, cancellations and alerts on the trip's lines |
+| [`mock/users.trips-live-stream`](../backend/tests/mock/users.trips-live-stream.test.ts#L131) | answers a reconnect from the poller without asking TransLink again | NFR 3 Live Update Latency: one shared poll, only the feeds a trip needs |
+| [`mock/users.trips-live-stream`](../backend/tests/mock/users.trips-live-stream.test.ts#L148) | polls only alerts once no transit leg is left | NFR 3 Live Update Latency: one shared poll, only the feeds a trip needs |
+| [`mock/users.trips-live-stream`](../backend/tests/mock/users.trips-live-stream.test.ts#L165) | falls back to scheduled times when TransLink refuses with %i | UC3 Navigate Trip 6a: TransLink's live data isn't available |
+| [`mock/users.trips-live-stream`](../backend/tests/mock/users.trips-live-stream.test.ts#L189) | Mocked: GET /api/users/me/trips/:id/live/stream, the first event (test.each) | UC3 Navigate Trip 6a: TransLink's live data isn't available |
+| [`mock/users.trips-live-stream`](../backend/tests/mock/users.trips-live-stream.test.ts#L209) | stops at the daily cap | UC3 Navigate Trip 6a: TransLink's live data isn't available |
+| [`mock/users.trips-live-stream`](../backend/tests/mock/users.trips-live-stream.test.ts#L226) | spends the last request and logs the cap | UC3 Navigate Trip 6a: TransLink's live data isn't available |
+| [`mock/users.trips-live-stream`](../backend/tests/mock/users.trips-live-stream.test.ts#L244) | does not ask TransLink when the quota cannot be checked | UC3 Navigate Trip 6a: TransLink's live data isn't available |
+| [`mock/users.trips-live-stream`](../backend/tests/mock/users.trips-live-stream.test.ts#L261) | says not live without an API key | UC3 Navigate Trip 6a: TransLink's live data isn't available (and the key is never exposed) |
+| [`mock/users.trips-live-stream`](../backend/tests/mock/users.trips-live-stream.test.ts#L277) | returns 500 when the trip cannot be loaded | §4.1 interface errors: a database failure gives 500 and changes nothing |
+| [`mock/users.trips-live-stream`](../backend/tests/mock/users.trips-live-stream.test.ts#L292) | never logs or returns the API key | UC3 Navigate Trip 6a: TransLink's live data isn't available (and the key is never exposed) |
+| [`mock/users.trips-live-stream`](../backend/tests/mock/users.trips-live-stream.test.ts#L341) | sends the current update as soon as the stream opens | NFR 3 Live Update Latency: each change is pushed to the app over the open stream |
+| [`mock/users.trips-live-stream`](../backend/tests/mock/users.trips-live-stream.test.ts#L356) | pushes a new event when the update changes | NFR 3 Live Update Latency: each change is pushed to the app over the open stream |
+| [`mock/users.trips-live-stream`](../backend/tests/mock/users.trips-live-stream.test.ts#L373) | sends nothing but heartbeats while the update is unchanged | NFR 3 Live Update Latency: each change is pushed to the app over the open stream |
+| [`mock/users.trips-live-stream`](../backend/tests/mock/users.trips-live-stream.test.ts#L391) | cleans up when the app disconnects | NFR 3 Live Update Latency: each change is pushed to the app over the open stream |
+| [`mock/users.trips-live-stream`](../backend/tests/mock/users.trips-live-stream.test.ts#L412) | ends the stream when the trip stops being active | NFR 3 Live Update Latency: each change is pushed to the app over the open stream |
+| [`mock/users.trips-live-stream`](../backend/tests/mock/users.trips-live-stream.test.ts#L427) | ends the stream when a check fails | NFR 3 Live Update Latency: each change is pushed to the app over the open stream |
+| [`mock/users.trips-save`](../backend/tests/mock/users.trips-save.test.ts#L26) | Database error while saving | §4.1 interface errors: a database failure gives 500 and changes nothing |
+| [`mock/users.trips-update`](../backend/tests/mock/users.trips-update.test.ts#L35) | Database error while updating | §4.1 interface errors: a database failure gives 500 and changes nothing |
+| [`mock/users.trips-update`](../backend/tests/mock/users.trips-update.test.ts#L53) | Database error while explaining a rejected update | §4.1 interface errors: a database failure gives 500 and changes nothing |
+| [`mock/users.trips`](../backend/tests/mock/users.trips.test.ts#L25) | Database error while reading trips | §4.1 interface errors: a database failure gives 500 and changes nothing |
+| [`nfr/live-updates.latency`](../backend/tests/nfr/live-updates.latency.test.ts#L95) | delay | NFR 3 Live Update Latency |
+| [`nfr/planner.load`](../backend/tests/nfr/planner.load.test.ts#L44) | serves 200 plans from 50 users, 20 at a time, without a 500 | NFR 2 Security: the limits under load, without a 500 (#89) |
+| [`nfr/planner.response-time`](../backend/tests/nfr/planner.response-time.test.ts#L103) | returns three routes within the 4-second p95 target | NFR 1 Planning Response Time |
+| [`no-mock/auth.google`](../backend/tests/no-mock/auth.google.test.ts#L15) | Missing body | Use case 1 Sign In with Google: a missing or invalid token gives 400 or 401 |
+| [`no-mock/auth.google`](../backend/tests/no-mock/auth.google.test.ts#L27) | idToken is not a non-empty string | Use case 1 Sign In with Google: a missing or invalid token gives 400 or 401 |
+| [`no-mock/auth.google`](../backend/tests/no-mock/auth.google.test.ts#L42) | Malformed JSON body | Use case 1 Sign In with Google: a missing or invalid token gives 400 or 401 |
+| [`no-mock/auth.google`](../backend/tests/no-mock/auth.google.test.ts#L56) | Invalid Google token | Use case 1 Sign In with Google: a missing or invalid token gives 400 or 401 |
+| [`no-mock/auth.sign-out`](../backend/tests/no-mock/auth.sign-out.test.ts#L17) | Session stops working after sign-out | Use case 2 Sign Out: ends the session on this device only |
+| [`no-mock/auth.sign-out`](../backend/tests/no-mock/auth.sign-out.test.ts#L34) | The same user's other devices stay signed in | Use case 2 Sign Out: ends the session on this device only |
+| [`no-mock/auth.sign-out`](../backend/tests/no-mock/auth.sign-out.test.ts#L51) | No session | NFR 2 Security: no valid session gives 401 |
+| [`no-mock/database-down`](../backend/tests/no-mock/database-down.test.ts#L37) | Returns 503 quickly while the database is down, and recovers without a restart | §4.1: every signed-in endpoint gives 503 while MongoDB is unreachable (#89) |
+| [`no-mock/encryption-migration`](../backend/tests/no-mock/encryption-migration.test.ts#L80) | Reads plaintext saved before encryption | NFR 2 Security: all stored user data is encrypted, including data saved before |
+| [`no-mock/encryption-migration`](../backend/tests/no-mock/encryption-migration.test.ts#L95) | Only counts on a dry run | NFR 2 Security: all stored user data is encrypted, including data saved before |
+| [`no-mock/encryption-migration`](../backend/tests/no-mock/encryption-migration.test.ts#L110) | Seals every plaintext field, and the app reads the same data | NFR 2 Security: all stored user data is encrypted, including data saved before |
+| [`no-mock/encryption-migration`](../backend/tests/no-mock/encryption-migration.test.ts#L129) | Finds nothing to do the second time | NFR 2 Security: all stored user data is encrypted, including data saved before |
+| [`no-mock/encryption-migration`](../backend/tests/no-mock/encryption-migration.test.ts#L142) | Edits a spot saved before encryption | NFR 2 Security: all stored user data is encrypted, including data saved before |
+| [`no-mock/encryption-migration`](../backend/tests/no-mock/encryption-migration.test.ts#L163) | Refuses a duplicate of a spot saved before encryption | NFR 2 Security: all stored user data is encrypted, including data saved before |
+| [`no-mock/health`](../backend/tests/no-mock/health.test.ts#L15) | Healthy service | §4.1: the health check, and 404 for an unknown route |
+| [`no-mock/health`](../backend/tests/no-mock/health.test.ts#L29) | Unregistered route | §4.1: the health check, and 404 for an unknown route |
+| [`no-mock/rate-limits`](../backend/tests/no-mock/rate-limits.test.ts#L28) | Refuses one user's 61st signed-in request in a minute | NFR 2 Security: per-user, sign-in and per-address request limits |
+| [`no-mock/rate-limits`](../backend/tests/no-mock/rate-limits.test.ts#L42) | Holds the limit against the reported burst of 100 concurrent requests | NFR 2 Security: per-user, sign-in and per-address request limits |
+| [`no-mock/rate-limits`](../backend/tests/no-mock/rate-limits.test.ts#L61) | Refuses the 11th sign-in from one address in a minute | NFR 2 Security: per-user, sign-in and per-address request limits |
+| [`no-mock/rate-limits`](../backend/tests/no-mock/rate-limits.test.ts#L79) | Refuses the 301st /api request from one address in a minute | NFR 2 Security: per-user, sign-in and per-address request limits |
+| [`no-mock/rate-limits`](../backend/tests/no-mock/rate-limits.test.ts#L95) | Never limits /health | NFR 2 Security: per-user, sign-in and per-address request limits |
+| [`no-mock/routes.plan`](../backend/tests/no-mock/routes.plan.test.ts#L33) | Rejects a missing session | NFR 2 Security: no valid session gives 401 |
+| [`no-mock/routes.plan`](../backend/tests/no-mock/routes.plan.test.ts#L46) | Rejects invalid request fields | UC1 Plan Multimodal Trip 3–4: the trip sent to the Planner is checked |
+| [`no-mock/sessions.expiry-indexes`](../backend/tests/no-mock/sessions.expiry-indexes.test.ts#L15) | Has expiry indexes for 30 days unused and 90 days after sign-in | NFR 2 Security: a session ends after 30 days unused and 90 days after sign-in |
+| [`no-mock/translink-quota`](../backend/tests/no-mock/translink-quota.test.ts#L30) | allows exactly the cap, even when requests race | UC3 Navigate Trip 6a: live data stops at TransLink's daily request cap |
+| [`no-mock/translink-quota`](../backend/tests/no-mock/translink-quota.test.ts#L43) | counts racing first requests of a day | UC3 Navigate Trip 6a: live data stops at TransLink's daily request cap |
+| [`no-mock/translink-quota`](../backend/tests/no-mock/translink-quota.test.ts#L54) | resets at midnight Pacific | UC3 Navigate Trip 6a: live data stops at TransLink's daily request cap |
+| [`no-mock/users.delete`](../backend/tests/no-mock/users.delete.test.ts#L22) | Account is deleted and every device is signed out | Use case 3 Delete Account: deletes the profile, spots, trips and sessions |
+| [`no-mock/users.delete`](../backend/tests/no-mock/users.delete.test.ts#L46) | Parking spots are deleted with the account | Use case 3 Delete Account: deletes the profile, spots, trips and sessions |
+| [`no-mock/users.delete`](../backend/tests/no-mock/users.delete.test.ts#L64) | Other users' accounts are kept | Use case 3 Delete Account: deletes the profile, spots, trips and sessions |
+| [`no-mock/users.delete`](../backend/tests/no-mock/users.delete.test.ts#L84) | No session | NFR 2 Security: no valid session gives 401 |
+| [`no-mock/users.gas-price`](../backend/tests/no-mock/users.gas-price.test.ts#L16) | Valid price is saved with the current time | Use case 8 Update Gas Price: 50.0–400.0 ¢/L |
+| [`no-mock/users.gas-price`](../backend/tests/no-mock/users.gas-price.test.ts#L39) | Prices at the limits are accepted | Use case 8 Update Gas Price: 50.0–400.0 ¢/L |
+| [`no-mock/users.gas-price`](../backend/tests/no-mock/users.gas-price.test.ts#L58) | Invalid prices are rejected | Use case 8 Update Gas Price: 50.0–400.0 ¢/L |
+| [`no-mock/users.gas-price`](../backend/tests/no-mock/users.gas-price.test.ts#L87) | No session | NFR 2 Security: no valid session gives 401 |
+| [`no-mock/users.me`](../backend/tests/no-mock/users.me.test.ts#L16) | Valid session | Use case 5 View Profile |
+| [`no-mock/users.me`](../backend/tests/no-mock/users.me.test.ts#L44) | Account with no planning preferences stored | Use case 5 View Profile |
+| [`no-mock/users.me`](../backend/tests/no-mock/users.me.test.ts#L65) | Returns the saved profile after it is submitted | Use case 5 View Profile |
+| [`no-mock/users.me`](../backend/tests/no-mock/users.me.test.ts#L85) | Returns the last gas price and the date it was saved | Use case 5 View Profile |
+| [`no-mock/users.me`](../backend/tests/no-mock/users.me.test.ts#L99) | No session, malformed header, or fake session | NFR 2 Security: no valid session gives 401 |
+| [`no-mock/users.me`](../backend/tests/no-mock/users.me.test.ts#L120) | Session whose account was deleted | NFR 2 Security: no valid session gives 401 |
+| [`no-mock/users.parking-spots`](../backend/tests/no-mock/users.parking-spots.test.ts#L21) | New user has no spots | UC4 Save Parking Spot 4: the spot is saved, and listed for the map's P markers |
+| [`no-mock/users.parking-spots`](../backend/tests/no-mock/users.parking-spots.test.ts#L34) | User's spots are returned newest first | UC4 Save Parking Spot 4: the spot is saved, and listed for the map's P markers |
+| [`no-mock/users.parking-spots`](../backend/tests/no-mock/users.parking-spots.test.ts#L53) | No session | NFR 2 Security: no valid session gives 401 |
+| [`no-mock/users.parking-spots`](../backend/tests/no-mock/users.parking-spots.test.ts#L67) | Valid spot is saved and returned with an id | UC4 Save Parking Spot 4: the spot is saved, and listed for the map's P markers |
+| [`no-mock/users.parking-spots`](../backend/tests/no-mock/users.parking-spots.test.ts#L96) | Optional fields default to unknown cost and overnight allowed | UC4 Save Parking Spot 4: the spot is saved, and listed for the map's P markers |
+| [`no-mock/users.parking-spots`](../backend/tests/no-mock/users.parking-spots.test.ts#L117) | Values at the limits are accepted | UC4 Save Parking Spot 3a: the name is blank or the cost is invalid |
+| [`no-mock/users.parking-spots`](../backend/tests/no-mock/users.parking-spots.test.ts#L143) | Invalid spots are rejected | UC4 Save Parking Spot 3a: the name is blank or the cost is invalid |
+| [`no-mock/users.parking-spots`](../backend/tests/no-mock/users.parking-spots.test.ts#L181) | A 21st spot is rejected | UC4 Save Parking Spot 4a: the user already has 20 parking spots |
+| [`no-mock/users.parking-spots`](../backend/tests/no-mock/users.parking-spots.test.ts#L196) | The same placeId twice is rejected | UC4 Save Parking Spot 4b: the place is already one of the user's spots |
+| [`no-mock/users.parking-spots`](../backend/tests/no-mock/users.parking-spots.test.ts#L215) | Dropped pins without a placeId are never duplicates | UC4 Save Parking Spot 4b: the place is already one of the user's spots |
+| [`no-mock/users.parking-spots`](../backend/tests/no-mock/users.parking-spots.test.ts#L231) | Different users can save the same place | UC4 Save Parking Spot 4b: the place is already one of the user's spots |
+| [`no-mock/users.parking-spots`](../backend/tests/no-mock/users.parking-spots.test.ts#L248) | Accounts made before parking spots can list and save | UC4 Save Parking Spot 4: the spot is saved, and listed for the map's P markers |
+| [`no-mock/users.parking-spots`](../backend/tests/no-mock/users.parking-spots.test.ts#L266) | No session | NFR 2 Security: no valid session gives 401 |
+| [`no-mock/users.parking-spots`](../backend/tests/no-mock/users.parking-spots.test.ts#L281) | Spot details are changed | Use case 16 Edit Parking Spot |
+| [`no-mock/users.parking-spots`](../backend/tests/no-mock/users.parking-spots.test.ts#L302) | Leaving out the cost clears it | Use case 16 Edit Parking Spot |
+| [`no-mock/users.parking-spots`](../backend/tests/no-mock/users.parking-spots.test.ts#L318) | Invalid details are rejected | Use case 16 Edit Parking Spot |
+| [`no-mock/users.parking-spots`](../backend/tests/no-mock/users.parking-spots.test.ts#L336) | Someone else's or an unknown spot is not found | NFR 2 Security: another user's spot gives 404 |
+| [`no-mock/users.parking-spots`](../backend/tests/no-mock/users.parking-spots.test.ts#L355) | No session | NFR 2 Security: no valid session gives 401 |
+| [`no-mock/users.parking-spots`](../backend/tests/no-mock/users.parking-spots.test.ts#L369) | Spot is removed | Use case 17 Remove Parking Spot |
+| [`no-mock/users.parking-spots`](../backend/tests/no-mock/users.parking-spots.test.ts#L385) | Someone else's or an unknown spot is not found | NFR 2 Security: another user's spot gives 404 |
+| [`no-mock/users.parking-spots`](../backend/tests/no-mock/users.parking-spots.test.ts#L405) | No session | NFR 2 Security: no valid session gives 401 |
+| [`no-mock/users.planning-preferences`](../backend/tests/no-mock/users.planning-preferences.test.ts#L17) | Saves valid preferences | Use case 10 Set Planning Preferences |
+| [`no-mock/users.planning-preferences`](../backend/tests/no-mock/users.planning-preferences.test.ts#L33) | Saves and returns the bicycle planning mode | Use case 10 Set Planning Preferences |
+| [`no-mock/users.planning-preferences`](../backend/tests/no-mock/users.planning-preferences.test.ts#L55) | Saves the max walk and keeps it when a save leaves it out | Use case 10 Set Planning Preferences |
+| [`no-mock/users.planning-preferences`](../backend/tests/no-mock/users.planning-preferences.test.ts#L76) | Rejects out-of-range values and unknown modes | Use case 10 Set Planning Preferences |
+| [`no-mock/users.planning-preferences`](../backend/tests/no-mock/users.planning-preferences.test.ts#L101) | Rejects a missing session | NFR 2 Security: no valid session gives 401 |
+| [`no-mock/users.profile`](../backend/tests/no-mock/users.profile.test.ts#L37) | Driver with a pay-per-trip fare | Use cases 4, 6 and 7: Complete Questionnaire, Edit Vehicle, Edit Transit |
+| [`no-mock/users.profile`](../backend/tests/no-mock/users.profile.test.ts#L66) | Doesn't drive and doesn't take transit | Use cases 4, 6 and 7: Complete Questionnaire, Edit Vehicle, Edit Transit |
+| [`no-mock/users.profile`](../backend/tests/no-mock/users.profile.test.ts#L80) | Adult monthly pass with zones | Use cases 4, 6 and 7: Complete Questionnaire, Edit Vehicle, Edit Transit |
+| [`no-mock/users.profile`](../backend/tests/no-mock/users.profile.test.ts#L102) | Changing from driving to not driving | Use cases 4, 6 and 7: Complete Questionnaire, Edit Vehicle, Edit Transit |
+| [`no-mock/users.profile`](../backend/tests/no-mock/users.profile.test.ts#L117) | Invalid answers | Use cases 4, 6 and 7: Complete Questionnaire, Edit Vehicle, Edit Transit |
+| [`no-mock/users.profile`](../backend/tests/no-mock/users.profile.test.ts#L154) | No session | NFR 2 Security: no valid session gives 401 |
+| [`no-mock/users.trips-delete`](../backend/tests/no-mock/users.trips-delete.test.ts#L20) | PLANNED trip is deleted | Use case 21 Delete Saved Trip: only planned trips |
+| [`no-mock/users.trips-delete`](../backend/tests/no-mock/users.trips-delete.test.ts#L38) | COMPLETED and ACTIVE trips are not deleted | Use case 21 Delete Saved Trip: only planned trips |
+| [`no-mock/users.trips-delete`](../backend/tests/no-mock/users.trips-delete.test.ts#L57) | Unknown id is rejected | Use case 21 Delete Saved Trip: only planned trips |
+| [`no-mock/users.trips-delete`](../backend/tests/no-mock/users.trips-delete.test.ts#L72) | Someone else's trip is rejected | NFR 2 Security: another user's trip gives 404 |
+| [`no-mock/users.trips-delete`](../backend/tests/no-mock/users.trips-delete.test.ts#L89) | No session | NFR 2 Security: no valid session gives 401 |
+| [`no-mock/users.trips-live-stream`](../backend/tests/no-mock/users.trips-live-stream.test.ts#L34) | returns scheduled times when live data is unavailable | UC3 Navigate Trip 6a: TransLink's live data isn't available |
+| [`no-mock/users.trips-live-stream`](../backend/tests/no-mock/users.trips-live-stream.test.ts#L63) | lists no legs once the transit is done | UC3 Navigate Trip 6: live updates only for the active trip's legs ahead |
+| [`no-mock/users.trips-live-stream`](../backend/tests/no-mock/users.trips-live-stream.test.ts#L82) | ?fromLeg=2 | UC3 Navigate Trip 6: live updates only for the active trip's legs ahead |
+| [`no-mock/users.trips-live-stream`](../backend/tests/no-mock/users.trips-live-stream.test.ts#L96) | PLANNED | UC3 Navigate Trip 6: live updates only for the active trip's legs ahead |
+| [`no-mock/users.trips-live-stream`](../backend/tests/no-mock/users.trips-live-stream.test.ts#L110) | returns 404 for a trip the user does not have | NFR 2 Security: another user's trip gives 404 |
+| [`no-mock/users.trips-live-stream`](../backend/tests/no-mock/users.trips-live-stream.test.ts#L127) | requires a session | NFR 2 Security: no valid session gives 401 |
+| [`no-mock/users.trips-save`](../backend/tests/no-mock/users.trips-save.test.ts#L46) | Valid PLANNED trip is saved and returned | Use case 12 Save Trip for Later |
+| [`no-mock/users.trips-save`](../backend/tests/no-mock/users.trips-save.test.ts#L85) | Valid ACTIVE trip is saved with the app start time | UC3 Navigate Trip 1–2: the trip is saved as active |
+| [`no-mock/users.trips-save`](../backend/tests/no-mock/users.trips-save.test.ts#L100) | ACTIVE trip without a start time starts now | UC3 Navigate Trip 1–2: the trip is saved as active |
+| [`no-mock/users.trips-save`](../backend/tests/no-mock/users.trips-save.test.ts#L118) | PLANNED trip ignores a start time | Use case 12 Save Trip for Later |
+| [`no-mock/users.trips-save`](../backend/tests/no-mock/users.trips-save.test.ts#L133) | Totals that don't add up are rejected | §4.1 POST /api/users/me/trips: the saved route is checked |
+| [`no-mock/users.trips-save`](../backend/tests/no-mock/users.trips-save.test.ts#L144) | Duration that includes waiting between legs is saved | §4.1 POST /api/users/me/trips: the saved route is checked |
+| [`no-mock/users.trips-save`](../backend/tests/no-mock/users.trips-save.test.ts#L158) | Unknown status is rejected | §4.1 POST /api/users/me/trips: the saved route is checked |
+| [`no-mock/users.trips-save`](../backend/tests/no-mock/users.trips-save.test.ts#L168) | COMPLETED on create is rejected | §4.1 POST /api/users/me/trips: the saved route is checked |
+| [`no-mock/users.trips-save`](../backend/tests/no-mock/users.trips-save.test.ts#L177) | Missing legs are rejected | §4.1 POST /api/users/me/trips: the saved route is checked |
+| [`no-mock/users.trips-save`](../backend/tests/no-mock/users.trips-save.test.ts#L187) | Too many legs are rejected | §4.1 POST /api/users/me/trips: the saved route is checked |
+| [`no-mock/users.trips-save`](../backend/tests/no-mock/users.trips-save.test.ts#L197) | Route arriving before it leaves is rejected | §4.1 POST /api/users/me/trips: the saved route is checked |
+| [`no-mock/users.trips-save`](../backend/tests/no-mock/users.trips-save.test.ts#L206) | Start time in the future is rejected | §4.1 POST /api/users/me/trips: the saved route is checked |
+| [`no-mock/users.trips-save`](../backend/tests/no-mock/users.trips-save.test.ts#L216) | Starting a second ACTIVE trip is rejected | UC3 Navigate Trip 2a: the user already has an active trip |
+| [`no-mock/users.trips-save`](../backend/tests/no-mock/users.trips-save.test.ts#L232) | Another user's ACTIVE trip doesn't block mine | UC3 Navigate Trip 2a: the user already has an active trip |
+| [`no-mock/users.trips-save`](../backend/tests/no-mock/users.trips-save.test.ts#L249) | Optional fields may be null or left out | §4.1 POST /api/users/me/trips: the saved route is checked |
+| [`no-mock/users.trips-save`](../backend/tests/no-mock/users.trips-save.test.ts#L277) | Body or route that is not an object is rejected | §4.1 POST /api/users/me/trips: the saved route is checked |
+| [`no-mock/users.trips-save`](../backend/tests/no-mock/users.trips-save.test.ts#L288) | Invalid places are rejected | §4.1 POST /api/users/me/trips: the saved route is checked |
+| [`no-mock/users.trips-save`](../backend/tests/no-mock/users.trips-save.test.ts#L308) | Invalid leg fields are rejected | §4.1 POST /api/users/me/trips: the saved route is checked |
+| [`no-mock/users.trips-save`](../backend/tests/no-mock/users.trips-save.test.ts#L328) | Invalid transit lines are rejected | §4.1 POST /api/users/me/trips: the saved route is checked |
+| [`no-mock/users.trips-save`](../backend/tests/no-mock/users.trips-save.test.ts#L346) | Transit line short name is saved | §4.1 POST /api/users/me/trips: the saved route is checked |
+| [`no-mock/users.trips-save`](../backend/tests/no-mock/users.trips-save.test.ts#L362) | Invalid turn-by-turn steps are rejected | §4.1 POST /api/users/me/trips: the saved route is checked |
+| [`no-mock/users.trips-save`](../backend/tests/no-mock/users.trips-save.test.ts#L381) | Invalid totals and cost breakdown are rejected | §4.1 POST /api/users/me/trips: the saved route is checked |
+| [`no-mock/users.trips-save`](../backend/tests/no-mock/users.trips-save.test.ts#L400) | Invalid time formats are rejected | §4.1 POST /api/users/me/trips: the saved route is checked |
+| [`no-mock/users.trips-save`](../backend/tests/no-mock/users.trips-save.test.ts#L415) | No session | NFR 2 Security: no valid session gives 401 |
+| [`no-mock/users.trips-update`](../backend/tests/no-mock/users.trips-update.test.ts#L27) | PLANNED → ACTIVE sets actualStart | Use case 20 Start Saved Trip |
+| [`no-mock/users.trips-update`](../backend/tests/no-mock/users.trips-update.test.ts#L45) | ACTIVE → COMPLETED sets actualEnd | UC3 Navigate Trip 5: arriving completes the trip |
+| [`no-mock/users.trips-update`](../backend/tests/no-mock/users.trips-update.test.ts#L62) | ACTIVE → CANCELLED ends it now | UC3 Navigate Trip 5a: ending early cancels the trip |
+| [`no-mock/users.trips-update`](../backend/tests/no-mock/users.trips-update.test.ts#L81) | COMPLETED → anything is rejected | §4.1 PATCH /api/users/me/trips/:id: only valid status changes |
+| [`no-mock/users.trips-update`](../backend/tests/no-mock/users.trips-update.test.ts#L99) | PLANNED → COMPLETED is rejected | §4.1 PATCH /api/users/me/trips/:id: only valid status changes |
+| [`no-mock/users.trips-update`](../backend/tests/no-mock/users.trips-update.test.ts#L114) | actualEnd before actualStart is rejected | §4.1 PATCH /api/users/me/trips/:id: only valid status changes |
+| [`no-mock/users.trips-update`](../backend/tests/no-mock/users.trips-update.test.ts#L130) | Starting a planned trip while another is ACTIVE is rejected | UC3 Navigate Trip 2a: the user already has an active trip |
+| [`no-mock/users.trips-update`](../backend/tests/no-mock/users.trips-update.test.ts#L148) | Invalid status change is rejected | §4.1 PATCH /api/users/me/trips/:id: only valid status changes |
+| [`no-mock/users.trips-update`](../backend/tests/no-mock/users.trips-update.test.ts#L166) | Unknown id is rejected | §4.1 PATCH /api/users/me/trips/:id: only valid status changes |
+| [`no-mock/users.trips-update`](../backend/tests/no-mock/users.trips-update.test.ts#L182) | Someone else's trip is rejected | NFR 2 Security: another user's trip gives 404 |
+| [`no-mock/users.trips-update`](../backend/tests/no-mock/users.trips-update.test.ts#L199) | Trip saved before CP2 counts as COMPLETED | UC5 View Trip History 5a: a trip saved before CP2 |
+| [`no-mock/users.trips-update`](../backend/tests/no-mock/users.trips-update.test.ts#L215) | No session | NFR 2 Security: no valid session gives 401 |
+| [`no-mock/users.trips`](../backend/tests/no-mock/users.trips.test.ts#L19) | Returns only my trips, newest first | UC5 View Trip History 2: the user's trips, newest first |
+| [`no-mock/users.trips`](../backend/tests/no-mock/users.trips.test.ts#L61) | Trip saved before CP2 loads with defaults | UC5 View Trip History 5a: a trip saved before CP2 |
+| [`no-mock/users.trips`](../backend/tests/no-mock/users.trips.test.ts#L129) | No trips yet | UC5 View Trip History 2a: the user has no trips |
+| [`no-mock/users.trips`](../backend/tests/no-mock/users.trips.test.ts#L144) | No session | NFR 2 Security: no valid session gives 401 |
+| [`no-mock/vehicles`](../backend/tests/no-mock/vehicles.test.ts#L19) | Makes are sorted alphabetically | Use case 4 Complete Questionnaire: car make and model lists |
+| [`no-mock/vehicles`](../backend/tests/no-mock/vehicles.test.ts#L34) | No session | NFR 2 Security: no valid session gives 401 |
+| [`no-mock/vehicles`](../backend/tests/no-mock/vehicles.test.ts#L48) | Known make | Use case 4 Complete Questionnaire: car make and model lists |
+| [`no-mock/vehicles`](../backend/tests/no-mock/vehicles.test.ts#L69) | Unknown make | Use case 4 Complete Questionnaire: car make and model lists |
+| [`no-mock/vehicles`](../backend/tests/no-mock/vehicles.test.ts#L85) | No session | NFR 2 Security: no valid session gives 401 |
+| [`unit/bc-time`](../backend/tests/unit/bc-time.test.ts#L8) | changes at 07:00 UTC all year | UC1 Plan Multimodal Trip 5 and NFR 2 Security: B.C.'s days, for overnight parking and the daily plan caps |
+| [`unit/bc-time`](../backend/tests/unit/bc-time.test.ts#L19) | uses the fixed offset for B.C.'s zone | UC1 Plan Multimodal Trip 5 and NFR 2 Security: B.C.'s days, for overnight parking and the daily plan caps |
+| [`unit/bc-time`](../backend/tests/unit/bc-time.test.ts#L27) | uses the runtime for other zones | UC1 Plan Multimodal Trip 5 and NFR 2 Security: B.C.'s days, for overnight parking and the daily plan caps |
+| [`unit/bc-time`](../backend/tests/unit/bc-time.test.ts#L36) | rejects an unknown zone | UC1 Plan Multimodal Trip 5 and NFR 2 Security: B.C.'s days, for overnight parking and the daily plan caps |
+| [`unit/bc-time`](../backend/tests/unit/bc-time.test.ts#L45) | finds the next midnight at 07:00 UTC | UC1 Plan Multimodal Trip 5 and NFR 2 Security: B.C.'s days, for overnight parking and the daily plan caps |
+| [`unit/bc-time`](../backend/tests/unit/bc-time.test.ts#L53) | finds the month and the next 1st of the month | UC1 Plan Multimodal Trip 5 and NFR 2 Security: B.C.'s days, for overnight parking and the daily plan caps |
+| [`unit/bike-on-transit`](../backend/tests/unit/bike-on-transit.test.ts#L15) | reads the direction from the terminus only when it is clear | UC1 Plan Multimodal Trip 5: when a bike may ride transit (#88) |
+| [`unit/bike-on-transit`](../backend/tests/unit/bike-on-transit.test.ts#L29) | bans bikes on westbound Expo and Millennium trains weekdays 7 to 9 a.m. | UC1 Plan Multimodal Trip 5: when a bike may ride transit (#88) |
+| [`unit/bike-on-transit`](../backend/tests/unit/bike-on-transit.test.ts#L38) | bans bikes on eastbound trains weekdays 4 to 6 p.m. | UC1 Plan Multimodal Trip 5: when a bike may ride transit (#88) |
+| [`unit/bike-on-transit`](../backend/tests/unit/bike-on-transit.test.ts#L46) | allows other lines and is unsure without a clear direction or time | UC1 Plan Multimodal Trip 5: when a bike may ride transit (#88) |
+| [`unit/bike-on-transit`](../backend/tests/unit/bike-on-transit.test.ts#L55) | gives the first ban among several rides | UC1 Plan Multimodal Trip 5: when a bike may ride transit (#88) |
+| [`unit/bike-station.service`](../backend/tests/unit/bike-station.service.test.ts#L49) | keeps stations within the cycling distance and excludes those outside it | UC1 Plan Multimodal Trip 5: stations for Bike → Transit and Transit → Bike (#88) |
+| [`unit/bike-station.service`](../backend/tests/unit/bike-station.service.test.ts#L64) | prefers stations along the journey over stations offset from it | UC1 Plan Multimodal Trip 5: stations for Bike → Transit and Transit → Bike (#88) |
+| [`unit/bike-station.service`](../backend/tests/unit/bike-station.service.test.ts#L79) | rejects stations outside the journey corridor that add excessive detour | UC1 Plan Multimodal Trip 5: stations for Bike → Transit and Transit → Bike (#88) |
+| [`unit/bike-station.service`](../backend/tests/unit/bike-station.service.test.ts#L91) | uses the destination as the cycling endpoint for transit-to-bike journeys | UC1 Plan Multimodal Trip 5: stations for Bike → Transit and Transit → Bike (#88) |
+| [`unit/bike-station.service`](../backend/tests/unit/bike-station.service.test.ts#L105) | removes duplicate station locations and returns only the best few | UC1 Plan Multimodal Trip 5: stations for Bike → Transit and Transit → Bike (#88) |
+| [`unit/bike-station.service`](../backend/tests/unit/bike-station.service.test.ts#L125) | keeps stops up to 1 km behind the origin | UC1 Plan Multimodal Trip 5: stations for Bike → Transit and Transit → Bike (#88) |
+| [`unit/bike-station.service`](../backend/tests/unit/bike-station.service.test.ts#L140) | tries the plain transit route stops first, then a few seeded stations | UC1 Plan Multimodal Trip 5: stations for Bike → Transit and Transit → Bike (#88) |
+| [`unit/bike-station.service`](../backend/tests/unit/bike-station.service.test.ts#L164) | offers the R4 stop on 41st Ave for French St to UBC | UC1 Plan Multimodal Trip 5: stations for Bike → Transit and Transit → Bike (#88) |
+| [`unit/bike-station.service`](../backend/tests/unit/bike-station.service.test.ts#L179) | uses the seeded TransLink stations | UC1 Plan Multimodal Trip 5: stations for Bike → Transit and Transit → Bike (#88) |
+| [`unit/bike-station.service`](../backend/tests/unit/bike-station.service.test.ts#L197) | uses Google Places only when seeded stations cannot fill the requested count | UC1 Plan Multimodal Trip 5: stations for Bike → Transit and Transit → Bike (#88) |
+| [`unit/bike-station.service`](../backend/tests/unit/bike-station.service.test.ts#L226) | reuses cached Places results for the same nearby station query | UC1 Plan Multimodal Trip 5: stations for Bike → Transit and Transit → Bike (#88) |
+| [`unit/bike-station.service`](../backend/tests/unit/bike-station.service.test.ts#L245) | returns an empty list when Places succeeds without results | UC1 Plan Multimodal Trip 5: stations for Bike → Transit and Transit → Bike (#88) |
+| [`unit/bike-station.service`](../backend/tests/unit/bike-station.service.test.ts#L261) | keeps seeded candidates when Places responds with an HTTP error | UC1 Plan Multimodal Trip 5: stations for Bike → Transit and Transit → Bike (#88) |
+| [`unit/bike-station.service`](../backend/tests/unit/bike-station.service.test.ts#L287) | keeps seeded candidates when the Places fallback fails | UC1 Plan Multimodal Trip 5: stations for Bike → Transit and Transit → Bike (#88) |
+| [`unit/field-crypto`](../backend/tests/unit/field-crypto.test.ts#L27) | returns the sealed value, Dates included | NFR 2 Security: all stored user data is encrypted |
+| [`unit/field-crypto`](../backend/tests/unit/field-crypto.test.ts#L37) | seals the same value differently every time | NFR 2 Security: all stored user data is encrypted |
+| [`unit/field-crypto`](../backend/tests/unit/field-crypto.test.ts#L48) | refuses a value moved to another document or field | NFR 2 Security: all stored user data is encrypted |
+| [`unit/field-crypto`](../backend/tests/unit/field-crypto.test.ts#L57) | refuses a changed value | NFR 2 Security: all stored user data is encrypted |
+| [`unit/field-crypto`](../backend/tests/unit/field-crypto.test.ts#L67) | refuses an unknown key version | NFR 2 Security: all stored user data is encrypted |
+| [`unit/field-crypto`](../backend/tests/unit/field-crypto.test.ts#L77) | tells sealed values from plaintext | NFR 2 Security: all stored user data is encrypted |
+| [`unit/field-crypto`](../backend/tests/unit/field-crypto.test.ts#L92) | seals all but the readable fields, and opens them again | NFR 2 Security: all stored user data is encrypted |
+| [`unit/field-crypto`](../backend/tests/unit/field-crypto.test.ts#L107) | passes plaintext saved before encryption through | NFR 2 Security: all stored user data is encrypted |
+| [`unit/field-crypto`](../backend/tests/unit/field-crypto.test.ts#L115) | hashes the same value the same way, without revealing it | NFR 2 Security: all stored user data is encrypted |
+| [`unit/field-crypto`](../backend/tests/unit/field-crypto.test.ts#L128) | refuses to start production without the KMS-wrapped key | NFR 2 Security: all stored user data is encrypted |
+| [`unit/field-crypto`](../backend/tests/unit/field-crypto.test.ts#L137) | unwraps the data key with Cloud KMS | NFR 2 Security: all stored user data is encrypted |
+| [`unit/field-crypto`](../backend/tests/unit/field-crypto.test.ts#L153) | needs DATA_KEY outside production | NFR 2 Security: all stored user data is encrypted |
+| [`unit/field-crypto`](../backend/tests/unit/field-crypto.test.ts#L161) | refuses a key of the wrong length | NFR 2 Security: all stored user data is encrypted |
+| [`unit/field-crypto`](../backend/tests/unit/field-crypto.test.ts#L171) | refuses to seal in production | NFR 2 Security: all stored user data is encrypted |
+| [`unit/gtfs-rt-decoder`](../backend/tests/unit/gtfs-rt-decoder.test.ts#L13) | decodes a trip update | UC3 Navigate Trip 6: reading TransLink's GTFS-Realtime feeds |
+| [`unit/gtfs-rt-decoder`](../backend/tests/unit/gtfs-rt-decoder.test.ts#L48) | decodes cancelled runs, skipped stops and whole-trip delays | UC3 Navigate Trip 6: reading TransLink's GTFS-Realtime feeds |
+| [`unit/gtfs-rt-decoder`](../backend/tests/unit/gtfs-rt-decoder.test.ts#L62) | decodes an alert | UC3 Navigate Trip 6: reading TransLink's GTFS-Realtime feeds |
+| [`unit/gtfs-rt-decoder`](../backend/tests/unit/gtfs-rt-decoder.test.ts#L92) | fills in alert defaults | UC3 Navigate Trip 6: reading TransLink's GTFS-Realtime feeds |
+| [`unit/gtfs-rt-decoder`](../backend/tests/unit/gtfs-rt-decoder.test.ts#L104) | picks the English translation | UC3 Navigate Trip 6: reading TransLink's GTFS-Realtime feeds |
+| [`unit/gtfs-rt-decoder`](../backend/tests/unit/gtfs-rt-decoder.test.ts#L117) | skips unknown fields and unexpected wire types | UC3 Navigate Trip 6: reading TransLink's GTFS-Realtime feeds |
+| [`unit/gtfs-rt-decoder`](../backend/tests/unit/gtfs-rt-decoder.test.ts#L138) | decodes an empty feed | UC3 Navigate Trip 6: reading TransLink's GTFS-Realtime feeds |
+| [`unit/gtfs-rt-decoder`](../backend/tests/unit/gtfs-rt-decoder.test.ts#L144) | reads only its slice of a shared buffer | UC3 Navigate Trip 6: reading TransLink's GTFS-Realtime feeds |
+| [`unit/gtfs-rt-decoder`](../backend/tests/unit/gtfs-rt-decoder.test.ts#L154) | rejects bytes that are not a valid feed | UC3 Navigate Trip 6: reading TransLink's GTFS-Realtime feeds |
+| [`unit/gtfs-rt-decoder`](../backend/tests/unit/gtfs-rt-decoder.test.ts#L180) | decodes the saved trip updates feed | UC3 Navigate Trip 6: reading TransLink's GTFS-Realtime feeds |
+| [`unit/gtfs-rt-decoder`](../backend/tests/unit/gtfs-rt-decoder.test.ts#L215) | decodes the saved alerts feed | UC3 Navigate Trip 6: reading TransLink's GTFS-Realtime feeds |
+| [`unit/live-feeds`](../backend/tests/unit/live-feeds.test.ts#L26) | does not poll without demand | NFR 3 Live Update Latency: polling TransLink every 30 s while a trip needs it |
+| [`unit/live-feeds`](../backend/tests/unit/live-feeds.test.ts#L36) | polls both feeds every 30 s for a trip with transit ahead, then stops | NFR 3 Live Update Latency: polling TransLink every 30 s while a trip needs it |
+| [`unit/live-feeds`](../backend/tests/unit/live-feeds.test.ts#L53) | polls only alerts when no transit is ahead | NFR 3 Live Update Latency: polling TransLink every 30 s while a trip needs it |
+| [`unit/live-feeds`](../backend/tests/unit/live-feeds.test.ts#L66) | fetches trip updates as soon as a trip needs them | NFR 3 Live Update Latency: polling TransLink every 30 s while a trip needs it |
+| [`unit/live-feeds`](../backend/tests/unit/live-feeds.test.ts#L77) | backs off after a refusal | NFR 3 Live Update Latency: polling TransLink every 30 s while a trip needs it |
+| [`unit/live-feeds`](../backend/tests/unit/live-feeds.test.ts#L94) | shares one poll between requests | NFR 3 Live Update Latency: polling TransLink every 30 s while a trip needs it |
+| [`unit/live-feeds`](../backend/tests/unit/live-feeds.test.ts#L102) | does not wait forever for the first fetch | NFR 3 Live Update Latency: polling TransLink every 30 s while a trip needs it |
+| [`unit/live-feeds`](../backend/tests/unit/live-feeds.test.ts#L113) | reset stops polling | NFR 3 Live Update Latency: polling TransLink every 30 s while a trip needs it |
+| [`unit/live-match`](../backend/tests/unit/live-match.test.ts#L55) | matches a bus by its short name and nearest stops | UC3 Navigate Trip 6: matching the trip's lines to TransLink's runs and alerts |
+| [`unit/live-match`](../backend/tests/unit/live-match.test.ts#L61) | tells the two directions of a bus apart | UC3 Navigate Trip 6: matching the trip's lines to TransLink's runs and alerts |
+| [`unit/live-match`](../backend/tests/unit/live-match.test.ts#L76) | matches a SkyTrain line by name and its direction by stop order | UC3 Navigate Trip 6: matching the trip's lines to TransLink's runs and alerts |
+| [`unit/live-match`](../backend/tests/unit/live-match.test.ts#L83) | matches stops by name when the trip has no locations | UC3 Navigate Trip 6: matching the trip's lines to TransLink's runs and alerts |
+| [`unit/live-match`](../backend/tests/unit/live-match.test.ts#L92) | keeps a match without an alighting stop | UC3 Navigate Trip 6: matching the trip's lines to TransLink's runs and alerts |
+| [`unit/live-match`](../backend/tests/unit/live-match.test.ts#L101) | returns null when the line or its boarding stop is not found | UC3 Navigate Trip 6: matching the trip's lines to TransLink's runs and alerts |
+| [`unit/live-match`](../backend/tests/unit/live-match.test.ts#L116) | finds alerts on a line, its direction, its stops and their stations | UC3 Navigate Trip 6: matching the trip's lines to TransLink's runs and alerts |
+| [`unit/live-match`](../backend/tests/unit/live-match.test.ts#L131) | skips alerts for other routes, directions and stops | UC3 Navigate Trip 6: matching the trip's lines to TransLink's runs and alerts |
+| [`unit/live-match`](../backend/tests/unit/live-match.test.ts#L146) | skips network-wide alerts | UC3 Navigate Trip 6: matching the trip's lines to TransLink's runs and alerts |
+| [`unit/live-match`](../backend/tests/unit/live-match.test.ts#L159) | keeps an alert that also names one of the lines | UC3 Navigate Trip 6: matching the trip's lines to TransLink's runs and alerts |
+| [`unit/live-match`](../backend/tests/unit/live-match.test.ts#L169) | keeps only alerts in effect now | UC3 Navigate Trip 6: matching the trip's lines to TransLink's runs and alerts |
+| [`unit/live-match`](../backend/tests/unit/live-match.test.ts#L184) | skips lines that did not match | UC3 Navigate Trip 6: matching the trip's lines to TransLink's runs and alerts |
+| [`unit/live-match`](../backend/tests/unit/live-match.test.ts#L200) | picks the run the trip planned to take | UC3 Navigate Trip 6: matching the trip's lines to TransLink's runs and alerts |
+| [`unit/live-match`](../backend/tests/unit/live-match.test.ts#L221) | finds a run\ | UC3 Navigate Trip 6: matching the trip's lines to TransLink's runs and alerts |
+| [`unit/live-match`](../backend/tests/unit/live-match.test.ts#L235) | falls back to the arrival time and the run delay | UC3 Navigate Trip 6: matching the trip's lines to TransLink's runs and alerts |
+| [`unit/live-match`](../backend/tests/unit/live-match.test.ts#L247) | reports cancelled runs and skipped stops | UC3 Navigate Trip 6: matching the trip's lines to TransLink's runs and alerts |
+| [`unit/live-match`](../backend/tests/unit/live-match.test.ts#L259) | returns null when no run is the planned one | UC3 Navigate Trip 6: matching the trip's lines to TransLink's runs and alerts |
+| [`unit/live-match`](../backend/tests/unit/live-match.test.ts#L278) | finds the route of a trip_id | UC3 Navigate Trip 6: matching the trip's lines to TransLink's runs and alerts |
+| [`unit/live-match`](../backend/tests/unit/live-match.test.ts#L291) | knows every run in the saved feed | UC3 Navigate Trip 6: matching the trip's lines to TransLink's runs and alerts |
+| [`unit/live-updates`](../backend/tests/unit/live-updates.test.ts#L42) | matches a real run and its alerts | UC3 Navigate Trip 6 and 6a: the live update for the trip's legs, or its scheduled times |
+| [`unit/live-updates`](../backend/tests/unit/live-updates.test.ts#L77) | falls back when trip updates are missing | UC3 Navigate Trip 6 and 6a: the live update for the trip's legs, or its scheduled times |
+| [`unit/live-updates`](../backend/tests/unit/live-updates.test.ts#L88) | falls back when alerts are unusable | UC3 Navigate Trip 6 and 6a: the live update for the trip's legs, or its scheduled times |
+| [`unit/live-updates`](../backend/tests/unit/live-updates.test.ts#L96) | marks a leg whose run skips the boarding stop | UC3 Navigate Trip 6 and 6a: the live update for the trip's legs, or its scheduled times |
+| [`unit/live-updates`](../backend/tests/unit/live-updates.test.ts#L111) | marks a leg whose transfer run is cancelled | UC3 Navigate Trip 6 and 6a: the live update for the trip's legs, or its scheduled times |
+| [`unit/live-updates`](../backend/tests/unit/live-updates.test.ts#L132) | moves the scheduled arrival when the last line has no prediction | UC3 Navigate Trip 6 and 6a: the live update for the trip's legs, or its scheduled times |
+| [`unit/live-updates`](../backend/tests/unit/live-updates.test.ts#L156) | fills in what an alert leaves out | UC3 Navigate Trip 6 and 6a: the live update for the trip's legs, or its scheduled times |
+| [`unit/planner.core`](../backend/tests/unit/planner.core.test.ts#L62) | keeps on-the-way spots and drops spots behind the origin | UC1 Plan Multimodal Trip 5: the nearby saved spots the Planner considers |
+| [`unit/planner.core`](../backend/tests/unit/planner.core.test.ts#L74) | caps candidates at eight closest to the line | UC1 Plan Multimodal Trip 5: the nearby saved spots the Planner considers |
+| [`unit/planner.core`](../backend/tests/unit/planner.core.test.ts#L84) | schedules backward from arrive-by with the parking buffer | UC1 Plan Multimodal Trip 3–5: scheduled back from Arrive by |
+| [`unit/planner.core`](../backend/tests/unit/planner.core.test.ts#L98) | rejects a bike-to-transit schedule when the connecting service leaves before cycling is possible | UC1 Plan Multimodal Trip 5: Bike → Transit and Transit → Bike schedules (#88) |
+| [`unit/planner.core`](../backend/tests/unit/planner.core.test.ts#L116) | returns a late fallback when the deadline is too early | UC1 Plan Multimodal Trip 5: Bike → Transit and Transit → Bike schedules (#88) |
+| [`unit/planner.core`](../backend/tests/unit/planner.core.test.ts#L126) | starts now when there is no arrive-by time | UC1 Plan Multimodal Trip 5: Bike → Transit and Transit → Bike schedules (#88) |
+| [`unit/planner.core`](../backend/tests/unit/planner.core.test.ts#L136) | refines the chain with exact route-detail timestamps | UC1 Plan Multimodal Trip 5: Bike → Transit and Transit → Bike schedules (#88) |
+| [`unit/planner.core`](../backend/tests/unit/planner.core.test.ts#L155) | refines a baseline with exact route-detail timestamps | UC1 Plan Multimodal Trip 5: Bike → Transit and Transit → Bike schedules (#88) |
+| [`unit/planner.core`](../backend/tests/unit/planner.core.test.ts#L187) | prices fuel, hourly parking and stored-value fare | UC1 Plan Multimodal Trip 5 and 5b: pricing (defaults without a car or gas price) |
+| [`unit/planner.core`](../backend/tests/unit/planner.core.test.ts#L200) | prices daily and unknown parking and a three-zone fare | UC1 Plan Multimodal Trip 5 and 5b: pricing (defaults without a car or gas price) |
+| [`unit/planner.core`](../backend/tests/unit/planner.core.test.ts#L210) | uses defaults when vehicle or gas price is missing | UC1 Plan Multimodal Trip 5 and 5b: pricing (defaults without a car or gas price) |
+| [`unit/planner.core`](../backend/tests/unit/planner.core.test.ts#L227) | filters routes that would leave before now | UC1 Plan Multimodal Trip 5: routes that leave in the past or park overnight where not allowed |
+| [`unit/planner.core`](../backend/tests/unit/planner.core.test.ts#L240) | uses B.C.'s fixed UTC-7 midnight for a Vancouver user | UC1 Plan Multimodal Trip 5: routes that leave in the past or park overnight where not allowed |
+| [`unit/planner.core`](../backend/tests/unit/planner.core.test.ts#L264) | assigns the three labels to distinct spots | UC1 Plan Multimodal Trip 6: Cheapest, Fastest and Balanced |
+| [`unit/planner.core`](../backend/tests/unit/planner.core.test.ts#L281) | returns fewer than three options and resolves ties deterministically | UC1 Plan Multimodal Trip 6: Cheapest, Fastest and Balanced |
+| [`unit/planner.core`](../backend/tests/unit/planner.core.test.ts#L293) | prefers on-time routes whenever any can meet the deadline | UC1 Plan Multimodal Trip 6: Cheapest, Fastest and Balanced |
+| [`unit/planner.core`](../backend/tests/unit/planner.core.test.ts#L315) | never exceeds a real transit time | NFR 1 Planning Response Time: pruning spots that can’t win, so fewer Google calls |
+| [`unit/planner.core`](../backend/tests/unit/planner.core.test.ts#L325) | is a floor on time, cost and score | NFR 1 Planning Response Time: pruning spots that can’t win, so fewer Google calls |
+| [`unit/planner.core`](../backend/tests/unit/planner.core.test.ts#L356) | drops only spots the baselines beat on time, cost and score | NFR 1 Planning Response Time: pruning spots that can’t win, so fewer Google calls |
+| [`unit/planner.core`](../backend/tests/unit/planner.core.test.ts#L370) | takes cost only from the transit-only baseline | NFR 1 Planning Response Time: pruning spots that can’t win, so fewer Google calls |
+| [`unit/planner.core`](../backend/tests/unit/planner.core.test.ts#L380) | prunes nothing without a transit-only baseline | NFR 1 Planning Response Time: pruning spots that can’t win, so fewer Google calls |
+| [`unit/planner.core`](../backend/tests/unit/planner.core.test.ts#L389) | always keeps the best-scoring spot | NFR 1 Planning Response Time: pruning spots that can’t win, so fewer Google calls |
+| [`unit/planner.core`](../backend/tests/unit/planner.core.test.ts#L409) | picks the shortest alternative within the max walk | UC1 Plan Multimodal Trip 3: the longest walk, and Arrive by |
+| [`unit/planner.core`](../backend/tests/unit/planner.core.test.ts#L417) | breaks ties with fewer transit lines | UC1 Plan Multimodal Trip 3: the longest walk, and Arrive by |
+| [`unit/planner.core`](../backend/tests/unit/planner.core.test.ts#L423) | returns null when no route fits | UC1 Plan Multimodal Trip 3: the longest walk, and Arrive by |
+| [`unit/planner.core`](../backend/tests/unit/planner.core.test.ts#L430) | leaving now, picks the earliest arrival rather than the shortest ride | UC1 Plan Multimodal Trip 3: the longest walk, and Arrive by |
+| [`unit/planner.core`](../backend/tests/unit/planner.core.test.ts#L438) | arriving by a time, picks the latest departure that makes it | UC1 Plan Multimodal Trip 3: the longest walk, and Arrive by |
+| [`unit/planner.core`](../backend/tests/unit/planner.core.test.ts#L450) | falls back to duration when a route has no times | UC1 Plan Multimodal Trip 3: the longest walk, and Arrive by |
+| [`unit/planner.core`](../backend/tests/unit/planner.core.test.ts#L468) | keeps the usable routes best first and says why each other was dropped | UC1 Plan Multimodal Trip 6: transit alternatives ranked |
+| [`unit/planner.core`](../backend/tests/unit/planner.core.test.ts#L490) | names each option by what it does better than Fastest | UC1 Plan Multimodal Trip 6: transit alternatives labelled |
+| [`unit/planner.core`](../backend/tests/unit/planner.core.test.ts#L500) | uses each label once while another fits, then falls back to Alternative | UC1 Plan Multimodal Trip 6: transit alternatives labelled |
+| [`unit/planner.core`](../backend/tests/unit/planner.core.test.ts#L530) | times both rides around the timetabled transit ride | UC1 Plan Multimodal Trip 5: bike, transit, bike schedules (#88) |
+| [`unit/planner.core`](../backend/tests/unit/planner.core.test.ts#L542) | counts lateness against the final arrival and refuses a bus that cannot be reached | UC1 Plan Multimodal Trip 5: bike, transit, bike schedules (#88) |
+| [`unit/planner.google.service`](../backend/tests/unit/planner.google.service.test.ts#L39) | takes departure and arrival from the timetable plus the walks around it | UC1 Plan Multimodal Trip 5: route times from Google's timetable |
+| [`unit/planner.google.service`](../backend/tests/unit/planner.google.service.test.ts#L59) | falls back to the requested time and duration without a timetable | UC1 Plan Multimodal Trip 5: route times from Google's timetable |
+| [`unit/planner.replacements`](../backend/tests/unit/planner.replacements.test.ts#L27) | tries at most three untried, on-time candidates, best for the label first | UC1 Plan Multimodal Trip 6: replacing picks that turn out late |
+| [`unit/route-legs`](../backend/tests/unit/route-legs.test.ts#L65) | leaves a single walk alone | UC2 Preview Route 2: the legs on the map and the timeline |
+| [`unit/route-legs`](../backend/tests/unit/route-legs.test.ts#L75) | does not merge walks separated by transit or drive | UC2 Preview Route 2: the legs on the map and the timeline |
+| [`unit/route-legs`](../backend/tests/unit/route-legs.test.ts#L92) | preserves duration, distance, and cost totals | UC2 Preview Route 2: the legs on the map and the timeline |
+| [`unit/route-legs`](../backend/tests/unit/route-legs.test.ts#L106) | keeps turn-by-turn steps in order when absorbing a trivial walk | UC2 Preview Route 2: the legs on the map and the timeline |
+| [`unit/transit-zones`](../backend/tests/unit/transit-zones.test.ts#L25) | counts known SkyTrain fare zones | UC1 Plan Multimodal Trip 5: fares by zones crossed |
+| [`unit/transit-zones`](../backend/tests/unit/transit-zones.test.ts#L31) | uses one zone for buses and unknown station endpoints | UC1 Plan Multimodal Trip 5: fares by zones crossed |
+| [`unit/transit-zones`](../backend/tests/unit/transit-zones.test.ts#L38) | defaults empty routes to one zone | UC1 Plan Multimodal Trip 5: fares by zones crossed |
+
+</details>
+
 ### 2.2. GitHub Actions Configuration Location
 
-`~/.github/workflows/backend.yml` (the `test` job runs the same script, with a `mongo:7.0` service container)
+`~/.github/workflows/backend.yml` (the `test` job runs the same script, with a `mongo:7.0` service container, then the unit tests with `npm test -- tests/unit/` and the NFR tests with `scripts/run-backend-nfr-tests.sh`)
 
 Each run posts a coverage table for all three runs on its summary page and uploads the three HTML reports as the `backend-coverage` artifact. The combined report is also uploaded to Codacy.
 
@@ -192,7 +631,7 @@ The API tests run every line and function of the Planner's files except the two 
 | **Planner under load** (issue #89: no `500`s with the limits on) | [`backend/tests/nfr/planner.load.test.ts#L36`](../backend/tests/nfr/planner.load.test.ts#L36) |
 | **NFR 3: Live Update Latency** (a TransLink change reaches the app within 60 s) | [`backend/tests/nfr/live-updates.latency.test.ts#L94`](../backend/tests/nfr/live-updates.latency.test.ts#L94) |
 
-Run both from the repository root with `./scripts/run-backend-nfr-tests.sh` (macOS / Linux) or `.\scripts\run-backend-nfr-tests.ps1` (Windows), with Docker running for the test MongoDB as in 2.1.3.
+Run them from the repository root with `./scripts/run-backend-nfr-tests.sh` (macOS / Linux) or `.\scripts\run-backend-nfr-tests.ps1` (Windows), with Docker running: like the interface script, it starts the test MongoDB unless `MONGODB_TEST_URI` is set. The GitHub Actions `test` job runs the same script on every push and pull request (2.2).
 
 NFR 3 is the second automated NFR test, in place of the Security test planned at CP2. NFR 2 (Security) is checked by the API tests instead: the unmocked group of every endpoint that needs a session sends a request without a valid one and expects `401`, and the trip and parking spot groups expect `404` for another user's trip or spot. Its HTTPS part is the Caddy deployment, which tests that build the app with `createApp()` don't reach.
 
@@ -243,9 +682,9 @@ NFR 3 is the second automated NFR test, in place of the Security test planned at
 
 `frontend/app/src/androidTest/java/com/example/cpen321application/e2e/` (run on the Pixel 9 API 36 emulator against a local backend started with `npm run dev`, with `RATE_LIMITS_DISABLED=true`)
 
-The end-to-end tests are [`PlanTripTest.kt`](../frontend/app/src/androidTest/java/com/example/cpen321application/e2e/PlanTripTest.kt) (4 tests), [`BicyclePlanTest.kt`](../frontend/app/src/androidTest/java/com/example/cpen321application/e2e/BicyclePlanTest.kt) (6 tests, #88), [`PlanningPreferencesTest.kt`](../frontend/app/src/androidTest/java/com/example/cpen321application/e2e/PlanningPreferencesTest.kt) (2 tests), [`TripLifecycleTest.kt`](../frontend/app/src/androidTest/java/com/example/cpen321application/e2e/TripLifecycleTest.kt) (6 tests), [`ParkingSpotTest.kt`](../frontend/app/src/androidTest/java/com/example/cpen321application/e2e/ParkingSpotTest.kt) (4 tests) and [`CommuteProfileTest.kt`](../frontend/app/src/androidTest/java/com/example/cpen321application/e2e/CommuteProfileTest.kt) (8 tests). The last four, [`SaveParkingSpotTest.kt`](../frontend/app/src/androidTest/java/com/example/cpen321application/e2e/SaveParkingSpotTest.kt) (3 tests) and [`SearchPlacesTest.kt`](../frontend/app/src/androidTest/java/com/example/cpen321application/e2e/SearchPlacesTest.kt) (2 tests) share `support/E2eSupport.kt`, which is outside `e2e/` because the run script treats the first class in every file there as a test class. They drive the app through Compose testing against the real backend, Google Places and Google Routes, with nothing mocked. The other files in `e2e/` (`BackButtonTest`, `NavBarTest` and `QuestionnaireBackTest`) are UI integration tests that use stand-in screens and a fake backend, so they don't count as end-to-end tests and will move out of `e2e/`.
+The end-to-end tests are [`PlanTripTest.kt`](../frontend/app/src/androidTest/java/com/example/cpen321application/e2e/PlanTripTest.kt) (4 tests), [`BicyclePlanTest.kt`](../frontend/app/src/androidTest/java/com/example/cpen321application/e2e/BicyclePlanTest.kt) (6 tests, #88), [`PlanningPreferencesTest.kt`](../frontend/app/src/androidTest/java/com/example/cpen321application/e2e/PlanningPreferencesTest.kt) (2 tests), [`TripLifecycleTest.kt`](../frontend/app/src/androidTest/java/com/example/cpen321application/e2e/TripLifecycleTest.kt) (6 tests), [`ParkingSpotTest.kt`](../frontend/app/src/androidTest/java/com/example/cpen321application/e2e/ParkingSpotTest.kt) (4 tests) and [`CommuteProfileTest.kt`](../frontend/app/src/androidTest/java/com/example/cpen321application/e2e/CommuteProfileTest.kt) (8 tests). The last four, [`SaveParkingSpotTest.kt`](../frontend/app/src/androidTest/java/com/example/cpen321application/e2e/SaveParkingSpotTest.kt) (3 tests), [`SearchPlacesTest.kt`](../frontend/app/src/androidTest/java/com/example/cpen321application/e2e/SearchPlacesTest.kt) (2 tests) and [`TripHistoryTest.kt`](../frontend/app/src/androidTest/java/com/example/cpen321application/e2e/TripHistoryTest.kt) (3 tests, #90) share `support/E2eSupport.kt`, which is outside `e2e/` because the run script treats the first class in every file there as a test class. They drive the app through Compose testing against the real backend, Google Places and Google Routes, with nothing mocked.
 
-The instrumented tests outside `e2e/` aren't end-to-end tests either: `data/LiveUpdateParsingTest` parses the live update response, `data/PlanningBicycleApiTest` checks that Bike is sent in plan requests and read from saved preferences, and `ui/planning/` (`BicycleJourneyVisualsTest`, `BicyclePlanningIntegrationTest` and `ModesMenuTest`) checks the Planning and Trip Preview screens with fixed data.
+`BackButtonTest`, `NavBarTest` and `QuestionnaireBackTest` use stand-in screens and a fake backend, so they aren't end-to-end tests; they moved from `e2e/` to `androidTest/.../ui/` and `ui/questionnaire/` (#90). The other instrumented tests aren't end-to-end tests either: `data/LiveUpdateParsingTest` parses the live update response, `data/PlanningBicycleApiTest` checks that Bike is sent in plan requests and read from saved preferences, and `ui/planning/` (`BicycleJourneyVisualsTest`, `BicyclePlanningIntegrationTest` and `ModesMenuTest`) checks the Planning and Trip Preview screens with fixed data.
 
 **How to run them:**
 
@@ -254,13 +693,13 @@ The instrumented tests outside `e2e/` aren't end-to-end tests either: `data/Live
 3. Sign in with a dedicated test account that has finished the questionnaire, not a personal one: before each test, every class except `BackButtonTest`, `NavBarTest` and `QuestionnaireBackTest` deletes all of the account's parking spots, cancels any active trip, resets its planning preferences and adds a car if it has none. The emulator must run API 30 or later, since the no-connection tests turn airplane mode on (and off again afterwards).
 4. From the repository root, run `./scripts/run-frontend-e2e-tests.sh` (macOS / Linux) or `.\scripts\run-frontend-e2e-tests.ps1` (Windows), and press Enter when it asks whether you're signed in.
 
-The tests grant location permission themselves, and after each test they clean up after it: `PlanTripTest` saves its own parking spot through the app and deletes it afterwards, puts back the car `noCarShowsTheProfileBanner` removes, and turns device location back on after `locationOffShowsChooseStartPoint`. `BicyclePlanTest` sets the account's default modes for each test and restores the saved planning preferences afterwards. `PlanningPreferencesTest` restores the saved preferences, `ParkingSpotTest` removes its spots, `CommuteProfileTest` puts back the profile and saves the old gas price again (with a new date), and `TripLifecycleTest` deletes the planned trips it saves and cancels any trip it leaves active. The trips it cancels stay in History, as every cancelled trip does, and don't count in the totals; the one trip `arrivingAtTheDestinationCompletesTheTrip` completes stays and does count. That test moves the emulator to the destination with mock GPS fixes and gives the real location back afterwards. `SaveParkingSpotTest` fills the account to 20 spots with dropped pins for one test and removes every spot it saved.
+The tests grant location permission themselves, and after each test they clean up after it: `PlanTripTest` saves its own parking spot through the app and deletes it afterwards, puts back the car `noCarShowsTheProfileBanner` removes, and turns device location back on after `locationOffShowsChooseStartPoint`. `BicyclePlanTest` sets the account's default modes for each test and restores the saved planning preferences afterwards. `PlanningPreferencesTest` restores the saved preferences, `ParkingSpotTest` removes its spots, `CommuteProfileTest` puts back the profile and saves the old gas price again (with a new date), and `TripLifecycleTest` deletes the planned trips it saves and cancels any trip it leaves active. The trips it cancels stay in History, as every cancelled trip does, and don't count in the totals; the one trip `arrivingAtTheDestinationCompletesTheTrip` completes stays and does count. That test moves the emulator to the destination with mock GPS fixes and gives the real location back afterwards. `SaveParkingSpotTest` fills the account to 20 spots with dropped pins for one test and removes every spot it saved. `TripHistoryTest` plans its trips through the backend, deletes the planned ones afterwards, and leaves one completed "Trailmix e2e" trip dated 40 days back, which only shows under **All time**.
 
 Unit tests for the app's logic are in `frontend/app/src/test/java/com/example/cpen321application/`. Sign-in routing and sign-out are covered by `AuthViewModelTest`, and the questionnaire and Profile by `QuestionnaireViewModelTest`, `ProfileViewModelTest` and `DecimalDigitsFieldTest`. The Map tab's search, parking spots, tapped places and location prompts are covered by `MapSearchViewModelTest`, `ParkingSpotsViewModelTest`, `LocationStateTest` and `ParkingSpotFormatTest`. Planning and Trip Preview are covered by `PlanningViewModelTest`, `PlanningFormatTest`, `PreviewFormatTest`, `PreviewGeometryTest` and `FakePlannerApiTest`. The trip lifecycle (issue #74) is covered by `TripHistoryViewModelTest` (save, start, the "End your current trip?" flow, end and delete), `TripTotalsTest`, `TripHistoryListTest` and `CommuteInsightsTest` (History's totals, list and insights), and `NavigationFormatTest` (the current leg, arriving, ending early and the Navigation text). Live updates (#87) are covered by `LiveUpdatesViewModelTest` (showing each pushed update, reconnecting with a back-off, falling back to scheduled times, and stopping), `SseReaderTest` (reading the stream's events) and `LiveFormatTest` (the live times, delays and alerts Navigation shows).
 
 ### 4.2. Tests
 
-The test designs cover every use case of three features from Requirements_and_Design.md 3.4: **Multimodal Trip Planning** (use cases 9 to 13), **Parking Spots and Place Search** (14 to 17) and **Commute Profile** (4 to 8). Each lists the success scenario and the failure scenarios, and says why any step isn't automated.
+The test designs cover every use case of three features from Requirements_and_Design.md 3.4: **Multimodal Trip Planning** (use cases 9 to 13), **Parking Spots and Place Search** (14 to 17) and **Commute Profile** (4 to 8), and the formal use case **View Trip History** (18) of Trip History and Insights. Each lists the success scenario and the failure scenarios, and says why any step isn't automated.
 
 **Feature: Multimodal Trip Planning**
 
@@ -522,5 +961,23 @@ The test designs cover every use case of three features from Requirements_and_De
     | 2. The user types a price from 50.0 to 400.0 ¢/L and taps **Save**. | Delete the saved price digit by digit, type 1, 8, 9 and 9 (189.9 ¢/L), and tap **Save**. |
     | 3. The app saves it with today's date, and Profile shows it. | Wait for "189.9 ¢/L, updated …", check the dialog closed, and check the backend has 189.9. The old price is saved again afterwards. |
     | Failure: the price is outside 50.0 to 400.0 ¢/L, so the app shows "Enter a price between 50.0 and 400.0" and the dialog stays open. | `aGasPriceOutOfRangeIsRejected`: type 30.0, tap **Save**, check the message shows and the dialog stays open, and check the backend's price hasn't changed. |
+
+  - **Test Logs:** _see the CP3 run_
+
+**Feature: Trip History and Insights**
+
+- **Use Case: View Trip History** ([Requirements_and_Design.md, Use Case 5](Requirements_and_Design.md#uc5), #90)
+
+  - **Expected Behaviors:** `TripHistoryTest` plans a transit route from UBC to Waterfront through the backend and saves its trips from it (places named "Trailmix e2e history …"), so it doesn't depend on the account's history. The app loads the history once, when it opens, so each test saves its trips before opening the app. Each run's trip names end with the time it started, since completed trips from earlier runs stay. Planned trips are deleted afterwards. A completed trip can't be deleted through the API, so the one it saves is dated 40 days back, where it only shows under **All time** and doesn't change the default view.
+
+    | **Scenario Steps** | **Test Case Steps** |
+    | ------------------ | ------------------- |
+    | 1. The user opens the History tab. | Every test: tap **History** and wait for the "Last 14 days" menu. |
+    | 2. The app lists the trips of the last 14 days, newest first, or shows "No trips yet." or "No trips in this period." if there are none. | `listsTripsWithTotalsAndOpensOneInPreview`: check the planned test trip's row shows and the 40-day-old completed one doesn't. `accountWithoutTripsSaysNoTripsYet`: only on an account with no trips (skipped otherwise, since completed and cancelled trips can't be deleted), check "No trips yet." shows. "No trips in this period." isn't automated, for the same reason. |
+    | 3. Above the list, the app shows the totals of the period's completed trips, or "No completed trips in this period." if none were completed. | `listsTripsWithTotalsAndOpensOneInPreview`: after choosing **All time**, check "Totals from …" shows. `periodWithoutCompletedTripsSaysSo`: unless the account completed a trip in the last 14 days (then it's skipped; `TripLifecycleTest.arrivingAtTheDestinationCompletesTheTrip` completes one), save a planned trip and check "No completed trips in this period." shows. |
+    | 4. The user changes the date range or the sort, and the list and totals update. | `listsTripsWithTotalsAndOpensOneInPreview`: choose **All time** and then **Lowest cost**, check the menu reads "All time · Lowest cost", the totals show, and the completed trip's row is now in the list. |
+    | 5. The user taps a trip, and the app opens it read-only in Trip Preview, with **Plan again**. | Same test: tap the completed trip's row, and check **Plan again** shows and **Start** doesn't. |
+    | 2a. Loading fails, so the app shows "Couldn't load trip history. Check your connection and try again." with **Retry**. | Not automated end to end: the app loads the history once, right after it checks the session when it opens. With no connection at that point it stops at "Couldn't reach Trailmix" before History, and once History has loaded it doesn't load again, so only a connection lost between those two requests reaches this message. The unit test `TripHistoryViewModelTest.loadingFailureShowsTheMessageAndRetryLoads` checks the message and **Retry**. |
+    | 5a. The trip was saved by an earlier version of the app, without the details Trip Preview needs, so it can't be opened. | Not automated: the API can no longer save a trip without its route. The API tests "Trip saved before CP2 loads with defaults" and "Trip saved before CP2 counts as COMPLETED" check such trips, and the app doesn't make a row tappable when its trip has no route (`TripHistoryRow` in `TripHistoryScreen.kt`). |
 
   - **Test Logs:** _see the CP3 run_

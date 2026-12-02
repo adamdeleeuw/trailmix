@@ -1,9 +1,8 @@
-import { LoginTicket, OAuth2Client } from 'google-auth-library';
 import request from 'supertest';
 import type { Express } from 'express';
 
 import { createApp } from '../../src/app';
-import { bearer } from '../helpers/auth';
+import { acceptGoogleSignIn, bearer, googleClaims } from '../helpers/auth';
 import { advanceClock, setClock } from '../helpers/clock';
 import { useTestDatabase } from '../helpers/db';
 
@@ -14,15 +13,7 @@ const SECOND_MS = 1000;
 
 beforeEach(() => {
   setClock('2037-11-18T20:00:00Z');
-  // fakes Google's token check: automated tests can't get a real Google token
-  jest.spyOn(OAuth2Client.prototype, 'verifyIdToken').mockImplementation((() => Promise.resolve(new LoginTicket('env', {
-    iss: 'https://accounts.google.com',
-    aud: 'test-client-id.apps.googleusercontent.com',
-    iat: 0,
-    exp: 0,
-    sub: 'google-sub-expiry',
-    email: 'ada@example.com',
-  }))) as never);
+  acceptGoogleSignIn(googleClaims({ sub: 'google-sub-expiry' }));
 });
 
 afterEach(() => {

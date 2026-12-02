@@ -89,6 +89,7 @@ describe('Unmocked: sealing data saved before encryption', () => {
   });
 
   // Input: a dry run over one plaintext user and one plaintext trip
+  // Expected status code: N/A (the migration script, not an endpoint)
   // Expected behavior: it counts them and writes nothing
   // Expected output: { users: 1, trips: 1, sealed: 0, changedDuringRun: 0 }, and the documents unchanged
   test('Only counts on a dry run', async () => {
@@ -102,6 +103,7 @@ describe('Unmocked: sealing data saved before encryption', () => {
   });
 
   // Input: the migration applied to one plaintext user and one plaintext trip
+  // Expected status code: N/A (the migration script, not an endpoint)
   // Expected behavior: no personal data is left in the stored documents, the Google ID is replaced by its hash,
   //                    and the app reads exactly what it read before
   // Expected output: { users: 1, trips: 1, sealed: 2, changedDuringRun: 0 }
@@ -121,6 +123,7 @@ describe('Unmocked: sealing data saved before encryption', () => {
   });
 
   // Input: the migration run a second time
+  // Expected status code: N/A (the migration script, not an endpoint)
   // Expected behavior: nothing is left to seal, so nothing changes
   // Expected output: { users: 0, trips: 0, sealed: 0, changedDuringRun: 0 }
   test('Finds nothing to do the second time', async () => {

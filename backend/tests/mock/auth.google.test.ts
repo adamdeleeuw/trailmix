@@ -1,41 +1,25 @@
 import { createHash } from 'node:crypto';
-import { LoginTicket, OAuth2Client, type TokenPayload } from 'google-auth-library';
+import { OAuth2Client, type TokenPayload } from 'google-auth-library';
 import request from 'supertest';
 
 import { createApp } from '../../src/app';
 import { SessionModel } from '../../src/models/session.model';
 import { UserModel } from '../../src/models/user.model';
 import { lookupHash } from '../../src/services/field-crypto';
+import { acceptGoogleSignIn, googleClaims } from '../helpers/auth';
 import { useTestDatabase } from '../helpers/db';
 
 useTestDatabase();
 
 const GOOGLE_ID = 'google-sub-123';
 
+// Ada's token claims, with [omit] left out the way Google leaves out claims the account doesn't share
 function googlePayload(
   overrides: Partial<TokenPayload> = {},
   omit: ('email' | 'name' | 'picture')[] = [],
 ): TokenPayload {
-  const payload: TokenPayload = {
-    iss: 'https://accounts.google.com',
-    aud: 'test-client-id.apps.googleusercontent.com',
-    iat: 0,
-    exp: 0,
-    sub: GOOGLE_ID,
-    email: 'ada@example.com',
-    name: 'Ada Lovelace',
-    picture: 'https://example.com/ada.png',
-    ...overrides,
-  };
   const omitted = new Set<string>(omit);
-  return Object.fromEntries(Object.entries(payload).filter(([key]) => !omitted.has(key))) as TokenPayload;
-}
-
-// fakes Google's token check: automated tests can't get a real Google token
-function mockGoogleVerify(payload: TokenPayload | undefined): jest.SpyInstance {
-  return jest
-    .spyOn(OAuth2Client.prototype, 'verifyIdToken')
-    .mockImplementation((() => Promise.resolve(new LoginTicket('env', payload))) as never);
+  return Object.fromEntries(Object.entries(googleClaims(overrides)).filter(([key]) => !omitted.has(key))) as TokenPayload;
 }
 
 beforeEach(() => {
@@ -54,7 +38,7 @@ describe('Mocked: POST /api/auth/google', () => {
   // Expected behavior: a user and a session are created, and only the token's hash is stored
   // Expected output: { sessionToken, user: { id, email, name, photoUrl, profileComplete: false, timezone: null, vehicle: null, transit: null, lastGasPrice: null } }
   test('New user gets an account and a session', async () => {
-    mockGoogleVerify(googlePayload());
+    acceptGoogleSignIn(googlePayload());
 
     const response = await request(createApp()).post('/api/auth/google').send({ idToken: 'valid' });
 
@@ -90,9 +74,9 @@ describe('Mocked: POST /api/auth/google', () => {
   // Expected output: the same user id both times, with distinct session tokens
   test('Returning user does not get a duplicate account', async () => {
     const app = createApp();
-    mockGoogleVerify(googlePayload());
+    acceptGoogleSignIn(googlePayload());
     const first = await request(app).post('/api/auth/google').send({ idToken: 'valid' });
-    mockGoogleVerify(googlePayload({ email: 'ada@new.example.com', name: 'Ada King' }));
+    acceptGoogleSignIn(googlePayload({ email: 'ada@new.example.com', name: 'Ada King' }));
     const second = await request(app).post('/api/auth/google').send({ idToken: 'valid' });
 
     expect(second.status).toBe(200);
@@ -109,7 +93,7 @@ describe('Mocked: POST /api/auth/google', () => {
   // Expected behavior: the unique googleId index allows only one account
   // Expected output: the same user id in both responses
   test('Concurrent first sign-ins create only one account', async () => {
-    mockGoogleVerify(googlePayload());
+    acceptGoogleSignIn(googlePayload());
     const app = createApp();
 
     const responses = await Promise.all(
@@ -129,7 +113,7 @@ describe('Mocked: POST /api/auth/google', () => {
   // Expected behavior: the user is created with the email as their name
   // Expected output: user with name equal to the email and photoUrl null
   test('Google account without a name or photo', async () => {
-    mockGoogleVerify(googlePayload({}, ['name', 'picture']));
+    acceptGoogleSignIn(googlePayload({}, ['name', 'picture']));
 
     const response = await request(createApp()).post('/api/auth/google').send({ idToken: 'valid' });
 
@@ -148,9 +132,9 @@ describe('Mocked: POST /api/auth/google', () => {
       .spyOn(OAuth2Client.prototype, 'verifyIdToken')
       .mockImplementationOnce((() => Promise.reject(new Error('Google is down'))) as never);
     const rejected = await request(app).post('/api/auth/google').send({ idToken: 'valid' });
-    mockGoogleVerify(googlePayload({}, ['email']));
+    acceptGoogleSignIn(googlePayload({}, ['email']));
     const noEmail = await request(app).post('/api/auth/google').send({ idToken: 'valid' });
-    mockGoogleVerify(undefined);
+    acceptGoogleSignIn(null);
     const noPayload = await request(app).post('/api/auth/google').send({ idToken: 'valid' });
 
     for (const response of [rejected, noEmail, noPayload]) {
@@ -167,7 +151,7 @@ describe('Mocked: POST /api/auth/google', () => {
   // Expected behavior: error is handled without crashing and no session is created
   // Expected output: { error: "Internal Server Error" }
   test('Database error while saving the user', async () => {
-    mockGoogleVerify(googlePayload());
+    acceptGoogleSignIn(googlePayload());
     jest.spyOn(UserModel.collection, 'findOneAndUpdate').mockRejectedValueOnce(new Error('Simulated database error'));
 
     const response = await request(createApp()).post('/api/auth/google').send({ idToken: 'valid' });
@@ -183,7 +167,7 @@ describe('Mocked: POST /api/auth/google', () => {
   // Expected behavior: error is handled without crashing and no session is created
   // Expected output: { error: "Internal Server Error" }
   test('Database error while creating the session', async () => {
-    mockGoogleVerify(googlePayload());
+    acceptGoogleSignIn(googlePayload());
     jest.spyOn(SessionModel, 'create').mockRejectedValueOnce(new Error('Simulated database error'));
 
     const response = await request(createApp()).post('/api/auth/google').send({ idToken: 'valid' });

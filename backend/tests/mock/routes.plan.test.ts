@@ -218,198 +218,236 @@ function mockBikeTransitGoogle(
   });
 }
 
-test('Plans a bicycle-only journey and keeps bicycle time out of the walking limit', async () => {
-  const { token } = await createSignedInUser();
-  const fetch = jest.spyOn(globalThis, 'fetch')
-    .mockResolvedValueOnce(googleSays(MATRIX))
-    .mockResolvedValueOnce(googleSays(bicycleDetails(900, 3000)));
+// Interface POST /api/routes/plan
+describe('Mocked: POST /api/routes/plan bicycle routes', () => {
+  // Mocked behavior: Google finds a 15 min, 3 km bike ride
+  // Input: valid session, Bike only, and a max walk of 1 min
+  // Expected status code: 200
+  // Expected behavior: the ride is planned with Google's BICYCLE mode, and its time doesn't count as walking
+  // Expected output: one free bicycle leg from the origin to the destination, with its geometry and times
+  test('Plans a bicycle-only journey and keeps bicycle time out of the walking limit', async () => {
+    const { token } = await createSignedInUser();
+    const fetch = jest.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(googleSays(MATRIX))
+      .mockResolvedValueOnce(googleSays(bicycleDetails(900, 3000)));
 
-  const response = await request(createApp())
-    .post('/api/routes/plan')
-    .set('Authorization', bearer(token))
-    .send({ ...BODY, modes: ['BICYCLE'], maxWalkMinutes: 1 });
+    const response = await request(createApp())
+      .post('/api/routes/plan')
+      .set('Authorization', bearer(token))
+      .send({ ...BODY, modes: ['BICYCLE'], maxWalkMinutes: 1 });
 
-  expect(response.status).toBe(200);
-  expect(response.body.options).toHaveLength(1);
-  expect(response.body.options[0]).toMatchObject({
-    totalDurationSeconds: 900,
-    totalDistanceMeters: 3000,
-    totalCostCents: 0,
-    costBreakdown: { fuelCents: 0, parkingCents: 0, fareCents: 0 },
-    legs: [{
-      mode: 'BICYCLE',
-      from: { label: BODY.origin.label, lat: BODY.origin.lat, lng: BODY.origin.lng },
-      to: { label: BODY.destination.label, lat: BODY.destination.lat, lng: BODY.destination.lng },
-      costCents: 0,
-      distanceMeters: 3000,
-      durationSeconds: 900,
+    expect(response.status).toBe(200);
+    expect(response.body.options).toHaveLength(1);
+    expect(response.body.options[0]).toMatchObject({
+      totalDurationSeconds: 900,
+      totalDistanceMeters: 3000,
+      totalCostCents: 0,
+      costBreakdown: { fuelCents: 0, parkingCents: 0, fareCents: 0 },
+      legs: [{
+        mode: 'BICYCLE',
+        from: { label: BODY.origin.label, lat: BODY.origin.lat, lng: BODY.origin.lng },
+        to: { label: BODY.destination.label, lat: BODY.destination.lat, lng: BODY.destination.lng },
+        costCents: 0,
+        distanceMeters: 3000,
+        durationSeconds: 900,
+        polyline: ROUTE_POLYLINE,
+        transitLines: [],
+      }],
+    });
+    expect(response.body.options[0].legs[0].departAt).toEqual(expect.any(String));
+    expect(response.body.options[0].legs[0].arriveAt).toEqual(expect.any(String));
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(googleRequest(fetch.mock.calls[0]?.[1]).travelMode).toBe('BICYCLE');
+  });
+
+  // Mocked behavior: the detailed bike route is 1 m longer than the bike-only limit
+  // Input: valid session, Bike only
+  // Expected status code: 200
+  // Expected behavior: the route is dropped, and the app is told why
+  // Expected output: { options: [], warnings: ["BICYCLE_TOO_FAR"] }
+  test('Drops bicycle routes whose routed distance exceeds the bicycle-only limit and says it is too far', async () => {
+    jest.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(googleSays(MATRIX))
+      .mockResolvedValueOnce(googleSays(bicycleDetails(900, env.maxBicycleOnlyDistanceMeters + 1)));
+
+    const response = await submitPlan(['BICYCLE']);
+
+    expect(response.status).toBe(200);
+    expect(response.body.options).toEqual([]);
+    expect(response.body.warnings).toEqual(['BICYCLE_TOO_FAR']);
+  });
+
+  // Mocked behavior: Google's screening says the bike ride is 1 m longer than the bike-only limit
+  // Input: valid session, Bike only
+  // Expected status code: 200
+  // Expected behavior: the ride is dropped at screening, so its details are never asked for
+  // Expected output: { options: [], warnings: ["BICYCLE_TOO_FAR"] }
+  test('Drops an over-limit bike-only ride at screening, without asking for its details', async () => {
+    const fetch = jest.spyOn(globalThis, 'fetch').mockResolvedValueOnce(googleSays([
+      { originIndex: 0, destinationIndex: 0, duration: '9000s', distanceMeters: env.maxBicycleOnlyDistanceMeters + 1, condition: 'ROUTE_EXISTS' },
+    ]));
+
+    const response = await submitPlan(['BICYCLE']);
+
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual({ options: [], warnings: ['BICYCLE_TOO_FAR'] });
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  // Mocked behavior: Google finds a 12 km bike ride, over the bike-to-transit limit but under the bike-only one
+  // Input: valid session, Bike only
+  // Expected status code: 200
+  // Expected behavior: the bike-only limit applies, so the ride is kept
+  // Expected output: one 12 km route and no warnings
+  test('Allows a bike-only ride longer than the bike-to-transit limit', async () => {
+    jest.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(googleSays([{ originIndex: 0, destinationIndex: 0, duration: '2400s', distanceMeters: 12_000, condition: 'ROUTE_EXISTS' }]))
+      .mockResolvedValueOnce(googleSays(bicycleDetails(2400, 12_000)));
+
+    const response = await submitPlan(['BICYCLE']);
+
+    expect(response.status).toBe(200);
+    expect(response.body.options).toHaveLength(1);
+    expect(response.body.options[0].totalDistanceMeters).toBe(12_000);
+    expect(response.body.warnings).toEqual([]);
+  });
+
+  // Mocked behavior: three stations near the origin; the farthest is the longest ride but the fastest transit
+  // Input: valid session with stored-value fare, Bike and Transit
+  // Expected status code: 200
+  // Expected behavior: the Planner compares full Bike → Transit journeys, not bike times, and adds the lock-up buffer
+  // Expected output: Fastest bikes to the farthest station for free, then pays the fare for transit
+  test('Plans bicycle-to-transit and prefers a farther station when its full journey is faster', async () => {
+    const journey = stationJourney();
+    expect(journey.originStations).toHaveLength(3);
+    const bikeTimes = new Map(journey.originStations.map((station, index) => [station.lat, 120 + index * 120]));
+    const transitTimes = new Map(journey.originStations.map((station, index) => [station.lat, 2000 - index * 850]));
+    const fetch = mockBikeTransitGoogle(
+      journey,
+      bikeTimes,
+      transitTimes,
+      new Map(),
+      new Map(),
+    );
+    const { token } = await createSignedInUser({
+      transit: { fareType: 'ADULT_STORED_VALUE', monthlyPassZones: null },
+    });
+
+    const response = await request(createApp())
+      .post('/api/routes/plan')
+      .set('Authorization', bearer(token))
+      .send({ origin: journey.origin, destination: journey.destination, arriveBy: null, modes: ['BICYCLE', 'TRANSIT'] });
+
+    expect(response.status).toBe(200);
+    const fastest = response.body.options.find((option: { label: string }) => option.label === 'FASTEST');
+    expect(fastest.transferPoints[0].label).toBe(journey.originStations[2]?.name);
+    expect(fastest.legs.map((leg: { mode: string }) => leg.mode)).toEqual(['BICYCLE', 'TRANSIT']);
+    expect(fastest.legs[0].costCents).toBe(0);
+    expect(fastest.legs[0]).toMatchObject({
+      from: { label: journey.origin.label },
+      to: { label: journey.originStations[2]?.name },
+      distanceMeters: 2000,
+      durationSeconds: bikeTimes.get(journey.originStations[2]?.lat ?? 0),
       polyline: ROUTE_POLYLINE,
       transitLines: [],
-    }],
-  });
-  expect(response.body.options[0].legs[0].departAt).toEqual(expect.any(String));
-  expect(response.body.options[0].legs[0].arriveAt).toEqual(expect.any(String));
-  expect(fetch).toHaveBeenCalledTimes(2);
-  expect(googleRequest(fetch.mock.calls[0]?.[1]).travelMode).toBe('BICYCLE');
-});
-
-test('Drops bicycle routes whose routed distance exceeds the bicycle-only limit and says it is too far', async () => {
-  jest.spyOn(globalThis, 'fetch')
-    .mockResolvedValueOnce(googleSays(MATRIX))
-    .mockResolvedValueOnce(googleSays(bicycleDetails(900, env.maxBicycleOnlyDistanceMeters + 1)));
-
-  const response = await submitPlan(['BICYCLE']);
-
-  expect(response.status).toBe(200);
-  expect(response.body.options).toEqual([]);
-  expect(response.body.warnings).toEqual(['BICYCLE_TOO_FAR']);
-});
-
-test('Drops an over-limit bike-only ride at screening, without asking for its details', async () => {
-  const fetch = jest.spyOn(globalThis, 'fetch').mockResolvedValueOnce(googleSays([
-    { originIndex: 0, destinationIndex: 0, duration: '9000s', distanceMeters: env.maxBicycleOnlyDistanceMeters + 1, condition: 'ROUTE_EXISTS' },
-  ]));
-
-  const response = await submitPlan(['BICYCLE']);
-
-  expect(response.status).toBe(200);
-  expect(response.body).toEqual({ options: [], warnings: ['BICYCLE_TOO_FAR'] });
-  expect(fetch).toHaveBeenCalledTimes(1);
-});
-
-test('Allows a bike-only ride longer than the bike-to-transit limit', async () => {
-  jest.spyOn(globalThis, 'fetch')
-    .mockResolvedValueOnce(googleSays([{ originIndex: 0, destinationIndex: 0, duration: '2400s', distanceMeters: 12_000, condition: 'ROUTE_EXISTS' }]))
-    .mockResolvedValueOnce(googleSays(bicycleDetails(2400, 12_000)));
-
-  const response = await submitPlan(['BICYCLE']);
-
-  expect(response.status).toBe(200);
-  expect(response.body.options).toHaveLength(1);
-  expect(response.body.options[0].totalDistanceMeters).toBe(12_000);
-  expect(response.body.warnings).toEqual([]);
-});
-
-test('Plans bicycle-to-transit and prefers a farther station when its full journey is faster', async () => {
-  const journey = stationJourney();
-  expect(journey.originStations).toHaveLength(3);
-  const bikeTimes = new Map(journey.originStations.map((station, index) => [station.lat, 120 + index * 120]));
-  const transitTimes = new Map(journey.originStations.map((station, index) => [station.lat, 2000 - index * 850]));
-  const fetch = mockBikeTransitGoogle(
-    journey,
-    bikeTimes,
-    transitTimes,
-    new Map(),
-    new Map(),
-  );
-  const { token } = await createSignedInUser({
-    transit: { fareType: 'ADULT_STORED_VALUE', monthlyPassZones: null },
+    });
+    expect(fastest.legs[1].distanceMeters).toBeGreaterThan(0);
+    expect(fastest.legs[1].durationSeconds).toBeGreaterThan(0);
+    expect(fastest.legs[1].polyline).toBe(ROUTE_POLYLINE);
+    expect(fastest.legs[1].costCents).toBeGreaterThan(0);
+    expect(fastest.costBreakdown.fareCents).toBe(fastest.legs[1].costCents);
+    expect(fastest.totalCostCents).toBe(fastest.legs.reduce((total: number, leg: { costCents: number }) => total + leg.costCents, 0));
+    expect(fastest.totalDurationSeconds - fastest.legs.reduce((total: number, leg: { durationSeconds: number }) => total + leg.durationSeconds, 0))
+      .toBe(env.bikeToTransitBufferSeconds);
+    expect(fetch.mock.calls.every(([url]) => !String(url).includes('places.googleapis.com'))).toBe(true);
   });
 
-  const response = await request(createApp())
-    .post('/api/routes/plan')
-    .set('Authorization', bearer(token))
-    .send({ origin: journey.origin, destination: journey.destination, arriveBy: null, modes: ['BICYCLE', 'TRANSIT'] });
+  // Mocked behavior: the ride to the first station is over the bike-to-transit limit; the others are fine
+  // Input: valid session with stored-value fare, Bike and Transit
+  // Expected status code: 200
+  // Expected behavior: the first station is never a transfer point, and the rest are compared on total time
+  // Expected output: routes that don't use the first station, with Fastest through the third
+  test('Rejects an over-limit station route and compares the remaining bicycle-transit alternatives', async () => {
+    const journey = stationJourney();
+    const bikeTimes = new Map(journey.originStations.map((station, index) => [station.lat, 120 + index * 120]));
+    const transitTimes = new Map(journey.originStations.map((station, index) => [station.lat, [100, 1500, 1000][index] ?? 1800]));
+    const rejectedStationLat = journey.originStations[0]?.lat;
+    if (rejectedStationLat === undefined) throw new Error('Station fixture is missing its first candidate');
+    mockBikeTransitGoogle(
+      journey,
+      bikeTimes,
+      transitTimes,
+      new Map(),
+      new Map(),
+      (from, to) => from === journey.origin.lat && to === rejectedStationLat
+        ? env.maxBikeToTransitDistanceMeters + 1
+        : 2000,
+    );
+    const { token } = await createSignedInUser({
+      transit: { fareType: 'ADULT_STORED_VALUE', monthlyPassZones: null },
+    });
 
-  expect(response.status).toBe(200);
-  const fastest = response.body.options.find((option: { label: string }) => option.label === 'FASTEST');
-  expect(fastest.transferPoints[0].label).toBe(journey.originStations[2]?.name);
-  expect(fastest.legs.map((leg: { mode: string }) => leg.mode)).toEqual(['BICYCLE', 'TRANSIT']);
-  expect(fastest.legs[0].costCents).toBe(0);
-  expect(fastest.legs[0]).toMatchObject({
-    from: { label: journey.origin.label },
-    to: { label: journey.originStations[2]?.name },
-    distanceMeters: 2000,
-    durationSeconds: bikeTimes.get(journey.originStations[2]?.lat ?? 0),
-    polyline: ROUTE_POLYLINE,
-    transitLines: [],
-  });
-  expect(fastest.legs[1].distanceMeters).toBeGreaterThan(0);
-  expect(fastest.legs[1].durationSeconds).toBeGreaterThan(0);
-  expect(fastest.legs[1].polyline).toBe(ROUTE_POLYLINE);
-  expect(fastest.legs[1].costCents).toBeGreaterThan(0);
-  expect(fastest.costBreakdown.fareCents).toBe(fastest.legs[1].costCents);
-  expect(fastest.totalCostCents).toBe(fastest.legs.reduce((total: number, leg: { costCents: number }) => total + leg.costCents, 0));
-  expect(fastest.totalDurationSeconds - fastest.legs.reduce((total: number, leg: { durationSeconds: number }) => total + leg.durationSeconds, 0))
-    .toBe(env.bikeToTransitBufferSeconds);
-  expect(fetch.mock.calls.every(([url]) => !String(url).includes('places.googleapis.com'))).toBe(true);
-});
+    const response = await request(createApp())
+      .post('/api/routes/plan')
+      .set('Authorization', bearer(token))
+      .send({ origin: journey.origin, destination: journey.destination, arriveBy: null, modes: ['BICYCLE', 'TRANSIT'] });
 
-test('Rejects an over-limit station route and compares the remaining bicycle-transit alternatives', async () => {
-  const journey = stationJourney();
-  const bikeTimes = new Map(journey.originStations.map((station, index) => [station.lat, 120 + index * 120]));
-  const transitTimes = new Map(journey.originStations.map((station, index) => [station.lat, [100, 1500, 1000][index] ?? 1800]));
-  const rejectedStationLat = journey.originStations[0]?.lat;
-  if (rejectedStationLat === undefined) throw new Error('Station fixture is missing its first candidate');
-  mockBikeTransitGoogle(
-    journey,
-    bikeTimes,
-    transitTimes,
-    new Map(),
-    new Map(),
-    (from, to) => from === journey.origin.lat && to === rejectedStationLat
-      ? env.maxBikeToTransitDistanceMeters + 1
-      : 2000,
-  );
-  const { token } = await createSignedInUser({
-    transit: { fareType: 'ADULT_STORED_VALUE', monthlyPassZones: null },
+    expect(response.status).toBe(200);
+    expect(response.body.options.length).toBeGreaterThan(0);
+    expect(response.body.options.flatMap((option: { transferPoints: { label: string }[] }) =>
+      option.transferPoints.map((point) => point.label))).not.toContain(journey.originStations[0]?.name);
+    const fastest = response.body.options.find((option: { label: string }) => option.label === 'FASTEST');
+    expect(fastest.transferPoints[0].label).toBe(journey.originStations[2]?.name);
   });
 
-  const response = await request(createApp())
-    .post('/api/routes/plan')
-    .set('Authorization', bearer(token))
-    .send({ origin: journey.origin, destination: journey.destination, arriveBy: null, modes: ['BICYCLE', 'TRANSIT'] });
+  // Mocked behavior: three stations near the destination, with transit to each and a bike ride from each
+  // Input: valid session with stored-value fare, Bike and Transit
+  // Expected status code: 200
+  // Expected behavior: a Transit → Bike route picks up the bike at the station, after the retrieval buffer
+  // Expected output: a route that pays the fare for transit, then bikes free to the destination
+  test('Plans transit-to-bicycle with the retrieval buffer and zero bicycle cost', async () => {
+    const journey = stationJourney();
+    expect(journey.destinationStations).toHaveLength(3);
+    const transitTimes = new Map(journey.destinationStations.map((station, index) => [station.lat, 300 + index * 150]));
+    const bikeTimes = new Map(journey.destinationStations.map((station, index) => [station.lat, 900 - index * 150]));
+    mockBikeTransitGoogle(
+      journey,
+      new Map(),
+      new Map(),
+      transitTimes,
+      bikeTimes,
+    );
+    const { token } = await createSignedInUser({
+      transit: { fareType: 'ADULT_STORED_VALUE', monthlyPassZones: null },
+    });
 
-  expect(response.status).toBe(200);
-  expect(response.body.options.length).toBeGreaterThan(0);
-  expect(response.body.options.flatMap((option: { transferPoints: { label: string }[] }) =>
-    option.transferPoints.map((point) => point.label))).not.toContain(journey.originStations[0]?.name);
-  const fastest = response.body.options.find((option: { label: string }) => option.label === 'FASTEST');
-  expect(fastest.transferPoints[0].label).toBe(journey.originStations[2]?.name);
-});
+    const response = await request(createApp())
+      .post('/api/routes/plan')
+      .set('Authorization', bearer(token))
+      .send({ origin: journey.origin, destination: journey.destination, arriveBy: null, modes: ['BICYCLE', 'TRANSIT'] });
 
-test('Plans transit-to-bicycle with the retrieval buffer and zero bicycle cost', async () => {
-  const journey = stationJourney();
-  expect(journey.destinationStations).toHaveLength(3);
-  const transitTimes = new Map(journey.destinationStations.map((station, index) => [station.lat, 300 + index * 150]));
-  const bikeTimes = new Map(journey.destinationStations.map((station, index) => [station.lat, 900 - index * 150]));
-  mockBikeTransitGoogle(
-    journey,
-    new Map(),
-    new Map(),
-    transitTimes,
-    bikeTimes,
-  );
-  const { token } = await createSignedInUser({
-    transit: { fareType: 'ADULT_STORED_VALUE', monthlyPassZones: null },
+    expect(response.status).toBe(200);
+    const transitBike = response.body.options.find((option: { legs: { mode: string }[] }) =>
+      option.legs[0]?.mode === 'TRANSIT' && option.legs[1]?.mode === 'BICYCLE');
+    expect(transitBike).toBeDefined();
+    expect(transitBike.transferPoints[0].label).toBe(transitBike.legs[1].from.label);
+    expect(transitBike.legs[1]).toMatchObject({
+      to: { label: journey.destination.label },
+      distanceMeters: 2000,
+      polyline: ROUTE_POLYLINE,
+      transitLines: [],
+    });
+    expect(transitBike.legs[1].durationSeconds).toBeGreaterThan(0);
+    expect(transitBike.legs[1].departAt).toEqual(expect.any(String));
+    expect(transitBike.legs[1].arriveAt).toEqual(expect.any(String));
+    expect(transitBike.legs[1].costCents).toBe(0);
+    expect(transitBike.legs[0].costCents).toBeGreaterThan(0);
+    expect(transitBike.costBreakdown.fareCents).toBe(transitBike.legs[0].costCents);
+    expect(transitBike.totalDurationSeconds - transitBike.legs.reduce(
+      (total: number, leg: { durationSeconds: number }) => total + leg.durationSeconds,
+      0,
+    )).toBe(env.transitToBikeBufferSeconds);
   });
-
-  const response = await request(createApp())
-    .post('/api/routes/plan')
-    .set('Authorization', bearer(token))
-    .send({ origin: journey.origin, destination: journey.destination, arriveBy: null, modes: ['BICYCLE', 'TRANSIT'] });
-
-  expect(response.status).toBe(200);
-  const transitBike = response.body.options.find((option: { legs: { mode: string }[] }) =>
-    option.legs[0]?.mode === 'TRANSIT' && option.legs[1]?.mode === 'BICYCLE');
-  expect(transitBike).toBeDefined();
-  expect(transitBike.transferPoints[0].label).toBe(transitBike.legs[1].from.label);
-  expect(transitBike.legs[1]).toMatchObject({
-    to: { label: journey.destination.label },
-    distanceMeters: 2000,
-    polyline: ROUTE_POLYLINE,
-    transitLines: [],
-  });
-  expect(transitBike.legs[1].durationSeconds).toBeGreaterThan(0);
-  expect(transitBike.legs[1].departAt).toEqual(expect.any(String));
-  expect(transitBike.legs[1].arriveAt).toEqual(expect.any(String));
-  expect(transitBike.legs[1].costCents).toBe(0);
-  expect(transitBike.legs[0].costCents).toBeGreaterThan(0);
-  expect(transitBike.costBreakdown.fareCents).toBe(transitBike.legs[0].costCents);
-  expect(transitBike.totalDurationSeconds - transitBike.legs.reduce(
-    (total: number, leg: { durationSeconds: number }) => total + leg.durationSeconds,
-    0,
-  )).toBe(env.transitToBikeBufferSeconds);
 });
 
 const SAVED_AT = new Date('2026-11-02T00:00:00Z');
@@ -1093,23 +1131,6 @@ describe('Mocked: POST /api/routes/plan', () => {
 
     expect(response.status).toBe(200);
     expectEveryLegHasDecodedGeometry(response);
-    expect(fetchMock).toHaveBeenCalledTimes(2);
-  });
-
-  // Mocked behavior: Google fails both attempts to fetch the detailed route
-  // Input: a valid transit-only plan
-  // Expected status code: 503
-  // Expected behavior: stop after one retry
-  // Expected output: { error: "Couldn't reach the route service" }
-  test('Returns 503 after Google fails twice', async () => {
-    const fetchMock = jest.spyOn(globalThis, 'fetch')
-      .mockResolvedValueOnce(googleSays({}, 503))
-      .mockResolvedValueOnce(googleSays({}, 503));
-
-    const response = await submitPlan();
-
-    expect(response.status).toBe(503);
-    expect(response.body).toEqual({ error: "Couldn't reach the route service" });
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 

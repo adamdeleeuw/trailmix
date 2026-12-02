@@ -61,10 +61,31 @@ if (-not (Test-Path (Join-Path $BackendDir 'node_modules'))) {
     }
 }
 
+# ---------------------------------------------------------------------------
+# Test database: the NFR tests use a real MongoDB. Unless MONGODB_TEST_URI is
+# set (CI provides its own service container), start the docker compose mongo.
+# ---------------------------------------------------------------------------
+
+if (-not $env:MONGODB_TEST_URI) {
+    if (-not (Get-Command docker -ErrorAction SilentlyContinue)) { Die "Docker not found (needed for the test MongoDB)." }
+    docker info *> $null
+    if ($LASTEXITCODE -ne 0) { Die "Docker is not running." }
+    Info "Starting the mongo container..."
+    Push-Location $Root
+    try {
+        docker compose up -d --wait mongo
+        if ($LASTEXITCODE -ne 0) { Die "Couldn't start the mongo container." }
+    }
+    finally {
+        Pop-Location
+    }
+}
+
+# Coverage is reported by the interface test runs, so it's off here.
 Info "Running backend NFR tests (tests/nfr/) ..."
 Push-Location $BackendDir
 try {
-    npm test -- tests/nfr/
+    npm test -- tests/nfr/ --coverage=false
     if ($LASTEXITCODE -ne 0) { Die "Backend NFR tests failed." }
 }
 finally {

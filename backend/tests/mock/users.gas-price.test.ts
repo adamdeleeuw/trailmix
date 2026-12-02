@@ -24,16 +24,18 @@ describe('Mocked: PUT /api/users/me/gas-price', () => {
   // Expected output: { error: "Internal Server Error" }
   test('Database error while saving', async () => {
     const { token } = await createSignedInUser();
-    const save = jest.spyOn(UserModel.collection, 'findOneAndUpdate').mockRejectedValueOnce(new Error('Simulated database error'));
+    jest.spyOn(UserModel.collection, 'findOneAndUpdate').mockRejectedValueOnce(new Error('Simulated database error'));
+    const app = createApp();
 
-    const response = await request(createApp())
+    const response = await request(app)
       .put('/api/users/me/gas-price')
       .set('Authorization', bearer(token))
       .send({ centsPerLitre: 189.9 });
 
     expect(response.status).toBe(500);
     expect(response.body).toStrictEqual({ error: 'Internal Server Error' });
-    expect(save).toHaveBeenCalledTimes(1);
+    const after = await request(app).get('/api/users/me').set('Authorization', bearer(token));
+    expect(after.body.user.lastGasPrice).toBeNull();
   });
 
   // Mocked behavior: the account is deleted between the session check and the save

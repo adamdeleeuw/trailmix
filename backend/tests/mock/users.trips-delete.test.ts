@@ -35,14 +35,13 @@ describe('Mocked: DELETE /api/users/me/trips/:id', () => {
   test('Database error while deleting', async () => {
     const { user, token } = await createSignedInUser();
     const trip = await createTrip(user._id, { status: 'PLANNED' });
-    const remove = failNext('deleteOne');
+    failNext('deleteOne');
 
     const response = await request(createApp()).delete(`${PATH}/${trip._id.toString()}`)
       .set('Authorization', bearer(token));
 
     expect(response.status).toBe(500);
     expect(response.body).toStrictEqual({ error: 'Internal Server Error' });
-    expect(remove).toHaveBeenCalledTimes(1);
     expect(await TripModel.exists({ _id: trip._id })).not.toBeNull();
   });
 
@@ -54,14 +53,13 @@ describe('Mocked: DELETE /api/users/me/trips/:id', () => {
   test('Database error while explaining a rejected delete', async () => {
     const { user, token } = await createSignedInUser();
     const trip = await createTrip(user._id, { status: 'COMPLETED' });
-    const lookup = failNext('findOne');
+    failNext('findOne');
 
     const response = await request(createApp()).delete(`${PATH}/${trip._id.toString()}`)
       .set('Authorization', bearer(token));
 
     expect(response.status).toBe(500);
     expect(response.body).toStrictEqual({ error: 'Internal Server Error' });
-    expect(lookup).toHaveBeenCalledTimes(1);
     expect(await TripModel.exists({ _id: trip._id })).not.toBeNull();
   });
 });

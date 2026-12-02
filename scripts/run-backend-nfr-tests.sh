@@ -40,8 +40,20 @@ if [[ ! -d "$BACKEND_DIR/node_modules" ]]; then
   ( cd "$BACKEND_DIR" && npm install )
 fi
 
+# ---------------------------------------------------------------------------
+# Test database: the NFR tests use a real MongoDB. Unless MONGODB_TEST_URI is
+# set (CI provides its own service container), start the docker compose mongo.
+# ---------------------------------------------------------------------------
+if [[ -z "${MONGODB_TEST_URI:-}" ]]; then
+  command -v docker >/dev/null 2>&1 || die "Docker not found (needed for the test MongoDB)."
+  docker info >/dev/null 2>&1       || die "Docker is not running."
+  info "Starting the mongo container..."
+  ( cd "$ROOT" && docker compose up -d --wait mongo )
+fi
+
+# Coverage is reported by the interface test runs, so it's off here.
 info "Running backend NFR tests (tests/nfr/) ..."
-( cd "$BACKEND_DIR" && npm test -- tests/nfr/ )
+( cd "$BACKEND_DIR" && npm test -- tests/nfr/ --coverage=false )
 
 echo
 info "Backend NFR tests finished."

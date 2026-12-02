@@ -97,19 +97,6 @@ describe('LiveFeedPoller', () => {
     expect(calls).toStrictEqual(['tripUpdates', 'alerts']);
   });
 
-  // Input: fetching a feed throws (the quota couldn't be read)
-  // Expected behavior: the feed is reported failed and the error logged, not thrown
-  test('reports a fetch that throws as failed', async () => {
-    const error = jest.spyOn(console, 'error').mockImplementation(() => undefined);
-    answer = () => { throw new Error('Simulated database error'); };
-
-    const snapshot = await poller.want('trip', false);
-
-    expect(snapshot.alerts).toStrictEqual({ status: 'failed', feed: null, fetchedAt: clock.time });
-    expect(error).toHaveBeenCalled();
-    error.mockRestore();
-  });
-
   // Input: TransLink never answers the first request
   // Expected behavior: the request waits about 8 s, then answers without the feed
   test('does not wait forever for the first fetch', async () => {

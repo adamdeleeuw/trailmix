@@ -26,6 +26,10 @@ describe('Unmocked: PUT /api/users/me/planning-preferences', () => {
     expect(response.body.user).toMatchObject(PREFERENCES);
   });
 
+  // Input: valid session and default modes Bike and Transit
+  // Expected status code: 200, then 200 for GET /api/users/me
+  // Expected behavior: Bike is accepted as a default mode and saved with the account
+  // Expected output: { user } with default modes Bike and Transit, from both requests
   test('Saves and returns the bicycle planning mode', async () => {
     const { token } = await createSignedInUser();
     const preferences = { costVsTime: 75, defaultModes: ['BICYCLE', 'TRANSIT'] };

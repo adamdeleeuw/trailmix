@@ -88,10 +88,10 @@ describe('Mocked: POST /api/routes/plan Google calls', () => {
     expect(google.fetch).toHaveBeenCalledTimes(1);
   });
 
-  // Mocked behavior: Google answers 500, or the network fails
+  // Mocked behavior: Google answers 500 every time
   // Input: one plan
   // Expected status code: 503
-  // Expected behavior: retried once, so Google sees two calls at most
+  // Expected behavior: retried once, so Google sees two calls
   // Expected output: { error: "Couldn't reach the route service" }
   test('Retries a Google 5xx once', async () => {
     const google = slowGoogle(0, 500);
@@ -99,15 +99,22 @@ describe('Mocked: POST /api/routes/plan Google calls', () => {
     const response = await planAsNewUser(createApp(), 0);
 
     expect(response.status).toBe(503);
+    expect(response.body).toEqual({ error: "Couldn't reach the route service" });
     expect(google.fetch).toHaveBeenCalledTimes(2);
   });
 
+  // Mocked behavior: every call to Google fails with a network error
+  // Input: one plan
+  // Expected status code: 503
+  // Expected behavior: retried once, so Google sees two calls
+  // Expected output: { error: "Couldn't reach the route service" }
   test('Retries a network failure once', async () => {
     const google = jest.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('fetch failed'));
 
     const response = await planAsNewUser(createApp(), 0);
 
     expect(response.status).toBe(503);
+    expect(response.body).toEqual({ error: "Couldn't reach the route service" });
     expect(google).toHaveBeenCalledTimes(2);
   });
 });

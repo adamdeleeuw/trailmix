@@ -160,7 +160,9 @@ function Run-InstrumentedTests($suite) {
     Info "Running frontend ${label} tests (${classArg}) ..."
     Push-Location $FrontendDir
     try {
-        & .\gradlew.bat $script:GradleTask "-Pandroid.testInstrumentationRunnerArguments.class=$classArg"
+        # keeps the app installed afterwards, so its sign-in survives for the next run
+        & .\gradlew.bat $script:GradleTask "-Pandroid.testInstrumentationRunnerArguments.class=$classArg" `
+            "-Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true"
         if ($LASTEXITCODE -ne 0) { Die "Frontend ${label} tests failed." }
     }
     finally {

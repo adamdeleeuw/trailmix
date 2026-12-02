@@ -1,11 +1,9 @@
-package com.example.cpen321application.e2e
+package com.example.cpen321application.ui
 
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.example.cpen321application.data.User
-import com.example.cpen321application.ui.AppState
-import com.example.cpen321application.ui.TrailmixApp
 import com.example.cpen321application.ui.auth.SignInScreen
 import com.example.cpen321application.ui.main.MainScreen
 import org.junit.Assert.assertFalse
