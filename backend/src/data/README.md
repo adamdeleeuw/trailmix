@@ -28,6 +28,9 @@ The threshold is a generation-time filter; review generated changes before commi
 them because TransLink publishes updated schedules regularly. GTFS data is provided by
 permission of TransLink and is subject to its [GTFS terms of use](https://www.translink.ca/about-us/doing-business-with-translink/app-developer-resources/gtfs/gtfs-data).
 
+`translink-routes.json` and `translink-stops.json`, which LiveUpdates uses to match trips to TransLink's live feeds, come
+from the same feed; refresh them with `node scripts/update-translink-gtfs.js` when TransLink publishes a new schedule.
+
 ## Candidate discovery and fallback
 
 When both Bike and Transit are on, the Planner first asks Google for the plain transit route between the two places.
