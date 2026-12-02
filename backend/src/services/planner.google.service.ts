@@ -129,11 +129,7 @@ function releaseSlot(): void {
 
 async function postGoogle<T>(url: string, fieldMask: string, body: object): Promise<T> {
   await takeSlot();
-  try {
-    return await postWithRetry<T>(url, fieldMask, body);
-  } finally {
-    releaseSlot();
-  }
+  return postWithRetry<T>(url, fieldMask, body).finally(releaseSlot);
 }
 
 // retries once after a timeout, a network error or a 5xx; a 4xx (bad request, key or quota) would fail again

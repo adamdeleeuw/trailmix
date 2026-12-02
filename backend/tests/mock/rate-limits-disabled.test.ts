@@ -44,15 +44,16 @@ function unknownApiPath(server: Server): request.Test {
 }
 
 // runs [use] against one listening server, since a fresh server per request (supertest's default) drops the odd
-// socket over hundreds of requests
-async function withServer(app: Express, use: (server: Server) => Promise<void>): Promise<void> {
+// socket over hundreds of requests (an arrow function, because Codacy's ESLint crashes on a try without a catch in an
+// async function declaration)
+const withServer = async (app: Express, use: (server: Server) => Promise<void>): Promise<void> => {
   const server = app.listen(0);
   try {
     await use(server);
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }
-}
+};
 
 // Interface: every /api endpoint, with RATE_LIMITS_DISABLED=true for local e2e runs
 describe('Mocked: RATE_LIMITS_DISABLED', () => {

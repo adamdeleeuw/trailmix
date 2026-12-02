@@ -47,9 +47,12 @@ type Change = 'delay' | 'alert';
  * Starts the poller for another rider, opens a trip's stream `streamPhaseMs` later, publishes a change
  * `changeAfterMs` after that, and moves the clock from check to check until the stream pushes it.
  *
+ * @remarks
+ * An arrow function, because Codacy's ESLint crashes on a `try` without a `catch` in an `async function` declaration.
+ *
  * @returns How long after publishing the stream pushed it, in ms.
  */
-async function latency(change: Change, changeAfterMs: number, streamPhaseMs: number): Promise<number> {
+const latency = async (change: Change, changeAfterMs: number, streamPhaseMs: number): Promise<number> => {
   const departAt = new Date(clock.time + 20 * 60_000);
   const { user, token } = await createSignedInUser();
   const trip = await createLiveTrip(user._id, busThenWalkLegs(departAt));
@@ -89,7 +92,7 @@ async function latency(change: Change, changeAfterMs: number, streamPhaseMs: num
   } finally {
     await server.close();
   }
-}
+};
 
 describe('NFR 3: live update latency', () => {
   test.each(['delay', 'alert'] as Change[])('a new %s is pushed to an open stream within 60 s', async (change) => {

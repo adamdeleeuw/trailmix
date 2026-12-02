@@ -10,7 +10,8 @@ import { assertEnv, env } from '../config/env';
 import { sealPlaintextDocuments } from '../services/encryption-migration.service';
 import { loadDataKey } from '../services/field-crypto';
 
-async function main(): Promise<void> {
+// an arrow function, because Codacy's ESLint crashes on a try without a catch in an async function declaration
+const main = async (): Promise<void> => {
   const apply = process.argv.includes('--apply');
   assertEnv();
   await loadDataKey();
@@ -21,7 +22,7 @@ async function main(): Promise<void> {
   } finally {
     await disconnectDatabase();
   }
-}
+};
 
 main().catch((err: unknown) => {
   // the name only, since a database error can quote user data
