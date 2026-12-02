@@ -40,6 +40,7 @@
 | Nov 30, 2026 | 3.7, 4.1, 4.6, 4.7 | CP3 TA feedback: the backend now pushes live updates to the app over Server-Sent Events instead of the app polling it. LiveUpdates' endpoint, the Navigate Trip sequence diagram (with a TransLink lifeline) and NFR 3's design and measured latency describe the stream. |
 | Nov 30, 2026 | 2, 3.1, 3.5, 3.7, 4.1, 4.3, 4.6 | Bike and transit planner changes (#107): transit-only plans return Google's alternatives with the new Fewer transfers, Less walking and Alternative labels; transit routes are chosen by arrival time; bike transfers use the transit route's own stops and up to three seeded stations a side, and bikes can ride aboard transit; bike legs have separate limits for transit connections and bike-only trips. The worst-month Google estimate is now about US$94. |
 | Dec 1, 2026 | 3.4 | Named feature 4 Multimodal Trip Planning, as in 3.1, instead of Planner, and fixed the feature numbers of Multimodal Trip Planning and Parking Spots and Place Search to match 3.1. |
+| Dec 2, 2026 | 3.5, 4.1, 4.2, 4.4, 4.5 | Brought the spec up to the code: sessions expire after 30 days unused or 90 days after sign-in (4.2 still said they never expire), the `usages` and `translink_quota` collections are documented, the Planner's only database write (the shared plan-cap counter) is in its rationale and the dependency diagram, transit lines list their stop locations and scheduled times, bicycle legs have their colour in Preview Route, LiveUpdates has a rationale and its internal interface, and the Places SDK's version reason matches the version catalog. |
 
 
 ---
@@ -155,7 +156,7 @@ The Planner schedules each route backward from an optional arrive-by time, price
 
 **Main success scenario**:
 1. In Planning, the user taps a route, or its grey line on the map.
-2. The app opens Trip Preview: each leg on the map in its own colour (driving blue, transit in its line's colour or a fallback grey-blue when Google gives none, walking dotted grey), and a timeline from **Leave** to **Arrive at** the destination, with each drive, parking spot, walk, boarding and stop, the cost split into fuel, parking and fare (with "Parking cost unknown", and the route's cost marked as an estimate, when a spot's cost isn't known), and the **Start** and **Save for later** buttons.
+2. The app opens Trip Preview: each leg on the map in its own colour (driving blue, transit in its line's colour or a fallback grey-blue when Google gives none, walking dotted grey, bicycle green), and a timeline from **Leave** to **Arrive at** the destination, with each drive, parking spot, walk, boarding and stop, the cost split into fuel, parking and fare (with "Parking cost unknown", and the route's cost marked as an estimate, when a spot's cost isn't known), and the **Start** and **Save for later** buttons.
 3. The user taps a timeline row, and the map pans to that point.
 4. The user taps Back, and the app returns to Planning with the same routes and arrive-by time, without planning again.
 
@@ -291,6 +292,7 @@ These are the rough hand-drawn sketches from CP1. The built screens follow Googl
 
 
 ## 4. Designs Specification
+
 ### **4.1. Main Components**
 
 Every request except sign-in first passes Auth's `requireSession`, which finds the session and the user it belongs to. Components only ever read or change the signed-in user's data.
@@ -337,7 +339,7 @@ Every request except sign-in first passes Auth's `requireSession`, which finds t
            - **Purpose**: Gives the Planner the user's parking spots, the only places a trip can switch from driving to transit.
 3. **Planner**
    - **Purpose**: Multimodal trip planning. Choosing transfer points, scheduling, pricing and ranking are our own logic, and Google supplies travel times and route details.
-   - **Rationale**: Neither Google Maps nor Google Routes plans a drive-then-transit trip through the user's own parking spots, so this is the part of Trailmix that has to be ours. It is a separate component because it calls Google and does no database writes.
+   - **Rationale**: Neither Google Maps nor Google Routes plans a drive-then-transit trip through the user's own parking spots, so this is the part of Trailmix that has to be ours. It is a separate component because it calls Google, and its only database write is the all-users plan count in `usages`.
    - **Interfaces**:
        1. `POST /api/routes/plan { origin, destination, arriveBy, modes, costVsTime?, maxWalkMinutes? }` → `{ options, warnings }`
            - **Purpose**: Returns up to three distinct routes labelled Cheapest, Fastest and Balanced. A transit-only plan instead returns up to three of Google's transit alternatives in order of arrival: the earliest is Fastest, and the others Fewer transfers, Less walking or Alternative. It considers driving and transit the whole way, Drive → Transit through the user's saved parking spots, bicycle the whole way, Bike → Transit and Transit → Bike, and Bike → Transit → Bike with the bike carried aboard (except on Expo and Millennium Line rush-hour trains). Bike transfer points are the stops the plain transit route boards and leaves at, plus up to three seeded TransLink stations a side, and use fare-aware scoring; bicycle costs zero, and each bike/transit handoff uses a 120-second default buffer. Bike legs to or from transit are limited to 5,000 routed metres and bike-only trips to 50,000 by default; both are separate from the longest-walk constraint. `MAX_BIKE_TO_TRANSIT_DISTANCE_METERS`, `MAX_BICYCLE_ONLY_DISTANCE_METERS`, `BIKE_STATION_CANDIDATE_COUNT` (5 transfer points a side by default), `BIKE_TO_TRANSIT_BUFFER_SECONDS` and `TRANSIT_TO_BIKE_BUFFER_SECONDS` configure those limits. No other combinations are planned. `warnings` can hold `NO_PARKING_SPOTS`, `GAS_PRICE_MISSING`, `VEHICLE_MISSING` and `BICYCLE_TOO_FAR` (a bike-only plan with no ride within its limit). Returns `503` when Google Routes can't be reached after one retry.
@@ -359,14 +361,17 @@ Every request except sign-in first passes Auth's `requireSession`, which finds t
            - **Purpose**: Deletes every trip of an account that is being deleted.
 5. **LiveUpdates**
    - **Purpose**: TransLink's live departure times, cancellations and service alerts for the active trip (#87). While a trip's live stream is open, it polls TransLink's GTFS-Realtime trip updates and alerts every 30 s, within about 950 requests a day, and matches them to the trip's transit legs.
+   - **Rationale**: Kept apart from Trips because it talks to TransLink: one shared poll serves every open stream, and its daily request count must survive restarts, while Trips only stores and changes trips.
    - **Interfaces**:
        1. `GET /api/users/me/trips/:id/live/stream?fromLeg=N` → `text/event-stream` of `{ live, updatedAt, legs, alerts }`
            - **Purpose**: Navigation opens it once per leg and keeps it open, and the backend pushes the live times and alerts of the active trip's legs from leg N on as Server-Sent Events: one at once, then one whenever they change (checked every 5 s), with a heartbeat every 20 s so proxies keep the connection open. The app reconnects with a short back-off if it drops. Returns `live: false` with the scheduled times when TransLink can't be used, `404` for another user's or an unknown trip, and `409` if the trip isn't active; the stream ends once the trip stops being active.
+       2. `LiveUpdate liveUpdateFor(String tripId, List<Leg> legs, int fromLeg)` (internal, called by Trips)
+           - **Purpose**: Builds the live update for a trip's legs from leg N on, from the polled feeds, or the scheduled times when TransLink can't be used.
 
 
 ### **4.2. Databases**
 1. **MongoDB (`mongo:7.0`)**
-    - **Purpose**: Stores Trailmix's accounts, saved trips, and sign-in sessions. It runs as a container next to the backend on the VM and is reachable only over the private docker compose network. Its data lives in the `mongo-data` volume, so it survives restarts, rebuilds, and deploys.
+    - **Purpose**: Stores Trailmix's accounts, saved trips, sign-in sessions, and the shared usage counts. It runs as a container next to the backend on the VM and is reachable only over the private docker compose network. Its data lives in the `mongo-data` volume, so it survives restarts, rebuilds, and deploys.
     - **`users` collection**: one document per account, with `googleId` (Google's account ID), `email`, `name`, `photoUrl`, `profileComplete`, `timezone`, `vehicle`, `transit`, `lastGasPrice`, `parkingSpots`, `costVsTime`, `defaultModes`, `maxWalkMinutes`, `createdAt`, and `updatedAt`.
         - A **unique index on `googleId`** identifies users by the Google ID, which never changes, rather than by email, which can. The index also makes the database refuse a second account for the same Google account, even when two first sign-ins arrive at once.
         - The email, name, and photo are refreshed from Google on every sign-in.
@@ -380,15 +385,17 @@ Every request except sign-in first passes Auth's `requireSession`, which finds t
         - `cancellationProgress` is optional and contains a zero-based estimated `currentLegIndex` and nullable last known `endLocation` (`lat`, `lng`). The index is navigation's current leg, not proof of travel; the location can be stale. Older trips and cancellations made outside Navigation have no progress.
         - `status` is `PLANNED` (saved for later), `ACTIVE` (being travelled), `COMPLETED` or `CANCELLED`. A trip can only move from `PLANNED` to `ACTIVE`, and from `ACTIVE` to `COMPLETED` or `CANCELLED`, and only `PLANNED` trips can be deleted. The server sets `actualStart` and `tripDate` when a trip starts and `actualEnd` when it ends, and a trip can't end before it started. The current status is part of each change's update filter, so two changes at once can't both win.
         - Each place has a `label`, `lat`, `lng`, and optional `placeId`. `transferPoints` holds the parking spot of a Drive → Transit trip, and is empty otherwise.
-        - Each leg has a `mode` (`DRIVE`, `TRANSIT`, `BICYCLE` or `WALK`), its `from` and `to` places, `departAt` and `arriveAt`, `durationSeconds`, `distanceMeters`, `costCents`, an encoded `polyline`, the `transitLines` it rides (each with its name, short name such as "99", vehicle, colour, headsign, stops and stop count), and turn-by-turn `steps`, which Navigation shows.
+        - Each leg has a `mode` (`DRIVE`, `TRANSIT`, `BICYCLE` or `WALK`), its `from` and `to` places, `departAt` and `arriveAt`, `durationSeconds`, `distanceMeters`, `costCents`, an encoded `polyline`, the `transitLines` it rides (each with its name, short name such as "99", vehicle, colour, headsign, stops and stop count, and the stops' locations and scheduled times, which LiveUpdates matches to TransLink), and turn-by-turn `steps`, which Navigation shows.
         - The total cost and distance must equal the sum of the legs, and the cost breakdown (fuel, parking and fare) must add up to the total cost. The total time runs from leaving to arriving, so it can be longer than the legs, because it includes waiting between them (like waiting for a bus).
         - Trips are kept separate from users because a user has many, and the History tab lists them on their own. A compound **index on `userId` and `tripDate` (newest first)** makes `GET /api/users/me/trips` one indexed lookup that is already sorted. A **unique partial index on `userId` for `ACTIVE` trips** makes the database refuse a second active trip, even when two starts arrive at once.
         - Trips saved before CP2 have a `midpoint` instead of `transferPoints` and no leg times, so they still show in History but can't be opened in Trip Preview.
         - The app never sees `userId`, `seeded` (marks demo trips added by `scripts/seed-trips`), or the timestamps. The History tab filters and sorts the trips and computes the totals and commute insights on the phone.
-    - **`sessions` collection**: one document per signed-in device, with `tokenHash`, `userId`, and `createdAt`.
+    - **`sessions` collection**: one document per signed-in device, with `tokenHash`, `userId`, `createdAt`, and `lastUsedAt`.
         - The app holds a random 256-bit token. Only its SHA-256 hash is stored (with a **unique index**), so a leaked database can't be used to sign in, and finding a session is one indexed lookup.
         - Sessions are kept separate from users so one user can be signed in on several devices, and signing out deletes only that device's session.
-        - Sessions never expire on their own. A session ends when its device signs out, or when the account is deleted (`userId` is **indexed** so every session for the account can be removed at once). A session whose account no longer exists is rejected.
+        - A session ends when its device signs out, when the account is deleted (`userId` is **indexed** so every session for the account can be removed at once), after 30 days unused, or 90 days after sign-in. `lastUsedAt` is recorded at most once a day, and **TTL indexes** on `lastUsedAt` and `createdAt` let MongoDB delete expired sessions; the session lookup also checks both dates. A session whose account no longer exists is rejected.
+    - **`usages` collection**: one counter per period for the all-users plan caps (NFR 2), with `_id` (what is counted and for when, such as `plans:day:2026-11-18`), `count`, and `expiresAt`. The Planner increments it atomically before any Google call, so restarts don't reset the caps, and a **TTL index** on `expiresAt` deletes each counter once its period is over.
+    - **`translink_quota` collection**: one document per day in B.C., with `_id` (the date) and `count`, the TransLink requests LiveUpdates sent that day, so a restart can't reset the daily cap.
 
 
 ### **4.3. External Modules**
@@ -426,7 +433,7 @@ Every request except sign-in first passes Auth's `requireSession`, which finds t
    - **Reason**: It is Google's official Compose wrapper for the Maps SDK, so the map is a composable like the rest of the UI instead of an Android View we would have to bridge ourselves.
 7. **Places SDK for Android (`com.google.android.libraries.places:places`)**
    - **Purpose**: The Map tab's search suggestions (Autocomplete New) and the picked place's details.
-   - **Reason**: It is Google's official client for the Places API, and handles session tokens so suggestions and the picked place are billed as one search. Version 4.1.0 is the newest that builds with the project's pinned toolchain (compileSdk 35, Kotlin 2.1).
+   - **Reason**: It is Google's official client for the Places API, and handles session tokens so suggestions and the picked place are billed as one search. Version 4.1.0 is pinned, since 4.2 needs Material Components and 5.x raises minSdk.
 
 
 
@@ -476,6 +483,7 @@ flowchart LR
     Users -->|delete account sessions| Auth
     Users -->|delete account trips| Trips
     Planner -->|read parking spots| Users
+    Planner -->|plan cap counts| Database
     Auth --> Database
     Users --> Database
     Trips --> Database
@@ -779,6 +787,7 @@ sequenceDiagram
     end
     Note over App,Trips: Changing the period or sort reuses the loaded trips, so it makes no new request
 ```
+
 ### **4.7. Design of Non-Functional Requirements**
 1. [**Planning Response Time**](#nfr1)
    - **Implementation**: The Planner only tries the 8 saved parking spots closest to the straight line from start to destination (and only those that add at most 40% to the distance), and screens them with Route Matrix calls instead of one route request per spot. The drives to every spot and the direct routes are screened in one parallel round. Spots whose chain couldn't beat a direct route even with a transit ride at 120 km/h in a straight line are then dropped, and one more Route Matrix call screens transit from the rest. Pruning prices fewer Route Matrix elements, which Google bills one by one, at the cost of one more round trip, which the response time test includes. The Planner then gets the details of only the up to three routes it picks, in parallel. Each Google call times out after 10 s and is retried once after a timeout, a network error or a Google 5xx, but never after a 4xx, which would fail again.
