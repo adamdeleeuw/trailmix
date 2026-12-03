@@ -17,6 +17,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.cpen321application.data.BackendApi
 import com.example.cpen321application.data.DataStoreRecentSearchStore
 import com.example.cpen321application.data.DataStoreSessionStore
+import com.example.cpen321application.data.GooglePlaceSearch
 import com.example.cpen321application.data.GoogleSignInClient
 import com.example.cpen321application.data.RouteOption
 import com.example.cpen321application.ui.AuthViewModel
@@ -62,7 +63,12 @@ class MainActivity : ComponentActivity() {
     }
 
     private val tripHistoryViewModel: TripHistoryViewModel by viewModels {
-        viewModelFactory { initializer { TripHistoryViewModel(BackendApi, DataStoreSessionStore(application)) } }
+        viewModelFactory {
+            initializer {
+                val places = GooglePlaceSearch(application)
+                TripHistoryViewModel(BackendApi, DataStoreSessionStore(application), places::nearestAddress)
+            }
+        }
     }
 
     private val liveUpdatesViewModel: LiveUpdatesViewModel by viewModels {

@@ -14,6 +14,8 @@ import com.example.cpen321application.data.Trip
 import com.example.cpen321application.data.TripApi
 import com.example.cpen321application.data.TripStatus
 import com.example.cpen321application.data.UnauthorizedException
+import com.example.cpen321application.data.YOUR_LOCATION
+import com.google.android.gms.maps.model.LatLng
 import java.io.IOException
 import java.net.HttpURLConnection.HTTP_CONFLICT
 import java.time.Instant
@@ -37,8 +39,15 @@ const val TRIP_CHANGE_FAILED = "Couldn't update this trip, so History was refres
  * asks the user to end it, and confirming cancels it and retries the start.
  *
  * The activity owns one instance, so History, Trip Preview and Navigation share one list.
+ *
+ * @param addressOf Looks up the street address at a place, so a trip planned from the user's location is saved
+ *   with where that was instead of "Your location". Returns `null` when it can't, and never throws.
  */
-class TripHistoryViewModel(private val api: TripApi, private val store: SessionStore) : ViewModel() {
+class TripHistoryViewModel(
+    private val api: TripApi,
+    private val store: SessionStore,
+    private val addressOf: suspend (LatLng) -> String? = { null },
+) : ViewModel() {
     var trips by mutableStateOf<List<Trip>?>(null)
         private set
 
@@ -93,13 +102,15 @@ class TripHistoryViewModel(private val api: TripApi, private val store: SessionS
 
     /** Saves a route from Trip Preview to History as a planned trip. */
     fun save(route: RouteOption, arriveBy: Instant?, onUnauthorized: () -> Unit) = change(onUnauthorized) { token ->
-        put(api.saveTrip(token, route, TripStatus.PLANNED, arriveBy, Instant.now()))
+        put(api.saveTrip(token, withNamedStart(route, addressOf), TripStatus.PLANNED, arriveBy, Instant.now()))
         TRIP_SAVED
     }
 
     /** Saves a route from Trip Preview as a trip started now. */
     fun startRoute(route: RouteOption, arriveBy: Instant?, onUnauthorized: () -> Unit) =
-        start(onUnauthorized) { token -> api.saveTrip(token, route, TripStatus.ACTIVE, arriveBy, Instant.now()) }
+        start(onUnauthorized) { token ->
+            api.saveTrip(token, withNamedStart(route, addressOf), TripStatus.ACTIVE, arriveBy, Instant.now())
+        }
 
     /** Starts a planned trip now. */
     fun startPlanned(trip: Trip, onUnauthorized: () -> Unit) =
@@ -213,4 +224,15 @@ class TripHistoryViewModel(private val api: TripApi, private val store: SessionS
             listOf(updated) + current
         }
     }
+}
+
+// the route to save, with a start planned from the user's location named after its street (the address before the
+// first comma, like "2329 West Mall") so History doesn't say "Your location"; any other start, or one without an
+// address, is kept
+private suspend fun withNamedStart(route: RouteOption, addressOf: suspend (LatLng) -> String?): RouteOption {
+    val first = route.legs.firstOrNull() ?: return route
+    if (first.from.label != YOUR_LOCATION) return route
+    val street = addressOf(first.from.location)?.substringBefore(',')?.trim()?.takeIf { it.isNotEmpty() } ?: return route
+    val named = first.copy(from = first.from.copy(label = street))
+    return route.copy(legs = listOf(named) + route.legs.drop(1))
 }

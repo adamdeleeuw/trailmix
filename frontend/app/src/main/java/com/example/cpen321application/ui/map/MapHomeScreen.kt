@@ -69,6 +69,7 @@ import com.example.cpen321application.data.LOCATION_PERMISSIONS
 import com.example.cpen321application.data.PlanPlace
 import com.example.cpen321application.data.RouteOption
 import com.example.cpen321application.data.TripMode
+import com.example.cpen321application.data.YOUR_LOCATION
 import com.example.cpen321application.data.currentLocation
 import com.example.cpen321application.data.hasLocationPermission
 import com.example.cpen321application.ui.main.TripHistoryViewModel
@@ -87,7 +88,6 @@ private const val DOWNTOWN_LAT = 49.2827
 private const val DOWNTOWN_LNG = -123.1207
 private const val CITY_ZOOM = 12f
 private const val STREET_ZOOM = 16f
-private const val YOUR_LOCATION = "Your location"
 private val SEARCH_BAR_SPACE = 88.dp // the search bar and its margins, so the compass shows below it
 private val MAP_CONTROL_SIZE = 44.dp
 private val SHEET_SHAPE = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)

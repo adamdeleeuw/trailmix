@@ -33,6 +33,9 @@ enum class PlanWarning { NO_PARKING_SPOTS, GAS_PRICE_MISSING, VEHICLE_MISSING, B
 /** A place on a trip, in the backend's `{ label, lat, lng, placeId }` shape. */
 data class PlanPlace(val label: String, val location: LatLng, val placeId: String? = null)
 
+/** The start's label while planning from the user's location, before it's saved with a street name. */
+const val YOUR_LOCATION = "Your location"
+
 /** What the user asked for. A `null` [arriveBy] means leave now; a `null` [costVsTime] uses their saved preference. */
 data class PlanRequest(
     val origin: PlanPlace,

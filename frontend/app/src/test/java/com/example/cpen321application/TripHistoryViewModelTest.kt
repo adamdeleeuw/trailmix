@@ -9,6 +9,7 @@ import com.example.cpen321application.data.Trip
 import com.example.cpen321application.data.TripApi
 import com.example.cpen321application.data.TripStatus
 import com.example.cpen321application.data.UnauthorizedException
+import com.example.cpen321application.data.YOUR_LOCATION
 import com.example.cpen321application.ui.main.TRIP_CANCELLED
 import com.example.cpen321application.ui.main.TRIP_CHANGE_FAILED
 import com.example.cpen321application.ui.main.TRIP_CHANGE_OFFLINE
@@ -341,5 +342,49 @@ class TripHistoryViewModelTest {
 
         assertNull(viewModel.trips)
         assertNull(viewModel.message)
+    }
+
+    // the route as planned from the user's location at the Home fixture
+    private fun routeFromHere(): RouteOption {
+        val route = testRoute()
+        val first = route.legs.first()
+        val here = first.copy(from = first.from.copy(label = YOUR_LOCATION))
+        return route.copy(legs = listOf(here) + route.legs.drop(1))
+    }
+
+    private fun savedStart() = api.trips.first().route!!.legs.first().from
+
+    @Test
+    fun aTripFromYourLocationIsSavedWithItsStreet() {
+        val looked = mutableListOf<LatLng>()
+        viewModel = TripHistoryViewModel(api, TripsTokenStore()) {
+            looked += it
+            "2329 West Mall, Vancouver, BC V6T 1Z4, Canada"
+        }
+        load()
+
+        viewModel.save(routeFromHere(), arriveBy = null, onUnauthorized)
+        assertEquals("2329 West Mall", savedStart().label)
+        assertEquals(listOf(ROUTE_HOME.location), looked)
+        assertEquals(ROUTE_HOME.location, savedStart().location) // only the name changes
+
+        viewModel.startRoute(routeFromHere(), arriveBy = null, onUnauthorized)
+        assertEquals("2329 West Mall", savedStart().label)
+    }
+
+    @Test
+    fun withoutAnAddressTheStartStaysYourLocation() {
+        viewModel = TripHistoryViewModel(api, TripsTokenStore()) { null }
+        load()
+        viewModel.save(routeFromHere(), arriveBy = null, onUnauthorized)
+        assertEquals(YOUR_LOCATION, savedStart().label)
+    }
+
+    @Test
+    fun aChosenStartIsNotRenamed() {
+        viewModel = TripHistoryViewModel(api, TripsTokenStore()) { "2329 West Mall, Vancouver" }
+        load()
+        viewModel.save(testRoute(), arriveBy = null, onUnauthorized)
+        assertEquals(ROUTE_HOME.label, savedStart().label)
     }
 }

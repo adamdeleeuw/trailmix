@@ -58,6 +58,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.cpen321application.R
 import com.example.cpen321application.data.PlanPlace
+import com.example.cpen321application.data.YOUR_LOCATION
 import com.example.cpen321application.ui.main.TripHistoryViewModel
 import com.example.cpen321application.ui.map.CollapsedSheetHandle
 import com.example.cpen321application.ui.map.MapSearchBar
@@ -222,7 +223,7 @@ private fun EndSearch(planner: PlanningViewModel, search: MapSearchViewModel, en
                                 .background(MaterialTheme.trailmixColors.drive, CircleShape),
                         )
                         Text(
-                            "Your location",
+                            YOUR_LOCATION,
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.trailmixColors.drive,
                         )
