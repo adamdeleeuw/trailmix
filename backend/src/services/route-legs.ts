@@ -147,7 +147,7 @@ export function normalizeRouteLegs(
 ): NormalizableLeg[] {
   const grouped: NormalizableLeg[] = [];
   for (let index = 0; index < input.length;) {
-    const leg = input[index];
+    const leg = input.at(index);
     if (leg === undefined) break;
     if (leg.mode !== 'WALK') {
       grouped.push(leg);
@@ -156,14 +156,14 @@ export function normalizeRouteLegs(
     }
 
     let end = index + 1;
-    while (input[end]?.mode === 'WALK') end += 1;
+    while (input.at(end)?.mode === 'WALK') end += 1;
     grouped.push(mergeWalkGroup(input.slice(index, end)));
     index = end;
   }
 
   const normalized = [...grouped];
   for (let index = 0; index < normalized.length;) {
-    const walk = normalized[index];
+    const walk = normalized.at(index);
     if (walk?.mode !== 'WALK' || walk.durationSeconds >= WALK_TRIVIAL_MAX_SECONDS ||
       walk.distanceMeters >= WALK_TRIVIAL_MAX_METERS || normalized.length === 1) {
       index += 1;

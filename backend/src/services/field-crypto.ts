@@ -24,7 +24,6 @@ const TAG_BYTES = 16;
 const CIPHER = 'aes-256-gcm';
 const KMS_KEY = 'projects/cpen321-m1-508304/locations/us-west1/keyRings/trailmix/cryptoKeys/user-data';
 const KMS_SCOPE = 'https://www.googleapis.com/auth/cloudkms';
-const DATE_TAG = '$date'; // marks a Date inside a sealed value's JSON, so it reads back as a Date
 const SEALED_KEYS = ['data', 'iv', 'tag', 'v'];
 
 let keys: { encryption: Buffer; lookup: Buffer } | undefined;
@@ -85,13 +84,13 @@ function encode(value: unknown): string {
   // replacer functions see a Date only through `this`, since JSON has already turned it into a string
   return JSON.stringify(value, function keepDates(this: Record<string, unknown>, key: string, json: unknown) {
     const raw = this[key];
-    return raw instanceof Date ? { [DATE_TAG]: raw.toISOString() } : json;
+    return raw instanceof Date ? { $date: raw.toISOString() } : json; // $date marks a Date in the JSON, so it reads back as a Date
   });
 }
 
 function decode(text: string): unknown {
   return JSON.parse(text, (_key, value: unknown) => {
-    const date = typeof value === 'object' && value !== null ? (value as Record<string, unknown>)[DATE_TAG] : undefined;
+    const date = typeof value === 'object' && value !== null ? (value as { $date?: unknown }).$date : undefined;
     return typeof date === 'string' ? new Date(date) : value;
   });
 }

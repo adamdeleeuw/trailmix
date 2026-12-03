@@ -21,8 +21,8 @@ const DUPLICATE_KEY = 11000;
 const KEEP_AFTER_PERIOD_MS = 24 * 60 * 60 * 1000; // a day of slack before a finished counter is deleted
 
 // an operator can raise a cap in backend/.env for a grading day, without a code change
-function cap(name: string, fallback: number): number {
-  const value = Number(process.env[name]);
+function cap(rawValue: string | undefined, fallback: number): number {
+  const value = Number(rawValue);
   return Number.isSafeInteger(value) && value > 0 ? value : fallback;
 }
 
@@ -54,8 +54,8 @@ export async function reservePlan(): Promise<number | undefined> {
   const monthEnd = nextBcMonth(now).getTime();
   const secondsUntil = (instant: number): number => Math.ceil((instant - now.getTime()) / 1000);
 
-  if (!(await take(dayId, cap('PLAN_DAILY_CAP', DEFAULT_DAILY_CAP), dayEnd))) return secondsUntil(dayEnd);
-  if (await take(`plans:month:${bcMonth(now)}`, cap('PLAN_MONTHLY_CAP', DEFAULT_MONTHLY_CAP), monthEnd)) {
+  if (!(await take(dayId, cap(process.env.PLAN_DAILY_CAP, DEFAULT_DAILY_CAP), dayEnd))) return secondsUntil(dayEnd);
+  if (await take(`plans:month:${bcMonth(now)}`, cap(process.env.PLAN_MONTHLY_CAP, DEFAULT_MONTHLY_CAP), monthEnd)) {
     return undefined;
   }
   await UsageModel.updateOne({ _id: dayId }, { $inc: { count: -1 } }); // the plan isn't made, so it doesn't count today

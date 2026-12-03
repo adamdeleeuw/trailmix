@@ -88,7 +88,7 @@ function waypoint(place: Pick<PlannerPlace, 'lat' | 'lng'>): object {
 }
 
 function seconds(value: unknown): number | undefined {
-  if (typeof value !== 'string' || !/^\d+(\.\d+)?s$/.test(value)) return undefined;
+  if (typeof value !== 'string' || !/^(\d+|\d+\.\d+)s$/.test(value)) return undefined;
   return Math.round(Number.parseFloat(value));
 }
 
@@ -300,8 +300,8 @@ function timetableTimes(steps: readonly GoogleStep[]): { departAt: string; arriv
   const first = rides[0];
   const last = rides[rides.length - 1];
   if (first === undefined || last === undefined) return undefined;
-  const boardAt = isoTimestamp(steps[first]?.transitDetails?.stopDetails?.departureTime);
-  const alightAt = isoTimestamp(steps[last]?.transitDetails?.stopDetails?.arrivalTime);
+  const boardAt = isoTimestamp(steps.at(first)?.transitDetails?.stopDetails?.departureTime);
+  const alightAt = isoTimestamp(steps.at(last)?.transitDetails?.stopDetails?.arrivalTime);
   if (boardAt === undefined || alightAt === undefined) return undefined;
   const walkSeconds = (part: readonly GoogleStep[]): number =>
     part.reduce((total, step) => total + (seconds(step.staticDuration) ?? 0), 0);

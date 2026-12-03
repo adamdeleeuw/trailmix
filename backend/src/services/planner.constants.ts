@@ -19,10 +19,16 @@ export function singleTransitFareCents(transit: Transit | null, zones: number): 
   if (transit?.fareType === 'CONCESSION_MONTHLY_PASS') return 0;
   if (transit?.fareType === 'ADULT_MONTHLY_PASS' && (transit.monthlyPassZones ?? 0) >= zones) return 0;
 
-  const tier: 0 | 1 | 2 = zones <= 1 ? 0 : zones >= 3 ? 2 : 1;
-  if (transit?.fareType === 'CONCESSION_STORED_VALUE') return STORED_VALUE_FARES.CONCESSION[tier];
+  if (transit?.fareType === 'CONCESSION_STORED_VALUE') return fareForZones(STORED_VALUE_FARES.CONCESSION, zones);
   if (transit?.fareType === 'ADULT_STORED_VALUE' || transit?.fareType === 'ADULT_MONTHLY_PASS') {
-    return STORED_VALUE_FARES.ADULT[tier];
+    return fareForZones(STORED_VALUE_FARES.ADULT, zones);
   }
-  return STORED_VALUE_FARES.CONTACTLESS[tier];
+  return fareForZones(STORED_VALUE_FARES.CONTACTLESS, zones);
+}
+
+/** Picks a fare row's 1-, 2- or 3-zone price, where the 3-zone price also covers longer trips. */
+function fareForZones(fares: readonly [number, number, number], zones: number): number {
+  const [oneZone, twoZones, threeZones] = fares;
+  if (zones <= 1) return oneZone;
+  return zones >= 3 ? threeZones : twoZones;
 }

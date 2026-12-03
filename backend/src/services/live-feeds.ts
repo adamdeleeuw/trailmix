@@ -47,7 +47,7 @@ const realDeps: PollerDeps = {
   fetchFeed: fetchTranslinkFeed,
   now: () => Date.now(),
   setTimer: (callback, ms) => {
-    const timer = setTimeout(() => { void callback(); }, ms);
+    const timer = setTimeout(() => { callback().catch((err: unknown) => { console.error(err); }); }, ms);
     timer.unref(); // polling alone never keeps the process alive
     return timer;
   },
@@ -59,8 +59,8 @@ const KINDS: readonly FeedKind[] = ['tripUpdates', 'alerts'];
 /** Polls TransLink's feeds while there's demand for them. One instance serves the whole server. */
 export class LiveFeedPoller {
   private readonly demand = new Map<string, { at: number; tripUpdates: boolean }>(); // by trip ID
-  private readonly states: Record<FeedKind, FeedState | null> = { tripUpdates: null, alerts: null };
-  private readonly backoffUntil: Record<FeedKind, number> = { tripUpdates: 0, alerts: 0 };
+  private readonly states = new Map<FeedKind, FeedState>(); // a feed nobody needed has no entry
+  private readonly backoffUntil = new Map<FeedKind, number>(); // ms since the epoch, only for feeds that were rate limited
   private timer: unknown = null;
   private polling: Promise<void> | null = null;
 
@@ -100,11 +100,11 @@ export class LiveFeedPoller {
   async want(tripId: string, tripUpdates: boolean): Promise<FeedSnapshot> {
     this.demand.set(tripId, { at: this.deps.now(), tripUpdates });
     const needed = tripUpdates ? KINDS : (['alerts'] as const);
-    if (needed.some((kind) => this.states[kind] === null) || this.timer === null) {
+    if (needed.some((kind) => !this.states.has(kind)) || this.timer === null) {
       await this.withTimeout(this.poll());
     }
     if (this.timer === null) this.schedule();
-    return { tripUpdates: tripUpdates ? this.states.tripUpdates : null, alerts: this.states.alerts };
+    return { tripUpdates: tripUpdates ? this.states.get('tripUpdates') ?? null : null, alerts: this.states.get('alerts') ?? null };
   }
 
   /** Stops polling and forgets every feed and request. For tests, and shutdown. */
@@ -113,10 +113,8 @@ export class LiveFeedPoller {
     this.timer = null;
     this.polling = null;
     this.demand.clear();
-    this.states.tripUpdates = null;
-    this.states.alerts = null;
-    this.backoffUntil.tripUpdates = 0;
-    this.backoffUntil.alerts = 0;
+    this.states.clear();
+    this.backoffUntil.clear();
   }
 
   private schedule(): void {
@@ -157,15 +155,15 @@ export class LiveFeedPoller {
       if (tripUpdates) wanted.add('tripUpdates');
     }
     // a feed nobody wants any more is dropped, so a stale one is never served when demand comes back
-    for (const kind of KINDS) if (!wanted.has(kind)) this.states[kind] = null;
+    for (const kind of KINDS) if (!wanted.has(kind)) this.states.delete(kind);
 
     const due = KINDS.filter((kind) => wanted.has(kind)).filter((kind) => {
-      const fetchedAt = this.states[kind]?.fetchedAt ?? null;
-      return now >= this.backoffUntil[kind] && (fetchedAt === null || now - fetchedAt >= POLL_INTERVAL_MS - EARLY_MS);
+      const fetchedAt = this.states.get(kind)?.fetchedAt ?? null;
+      return now >= (this.backoffUntil.get(kind) ?? 0) && (fetchedAt === null || now - fetchedAt >= POLL_INTERVAL_MS - EARLY_MS);
     });
     // one at a time, so the daily cap is checked before each request
     for (const kind of due) {
-      this.states[kind] = await this.fetchOne(kind, now);
+      this.states.set(kind, await this.fetchOne(kind, now));
     }
   }
 
@@ -179,7 +177,7 @@ export class LiveFeedPoller {
     }
     if (result.status === 'ok') return { status: 'ok', feed: result.feed, fetchedAt: now };
     if (result.status === 'rate-limited') {
-      this.backoffUntil[kind] = now + Math.max(BACKOFF_MS, (result.retryAfterSeconds ?? 0) * 1000);
+      this.backoffUntil.set(kind, now + Math.max(BACKOFF_MS, (result.retryAfterSeconds ?? 0) * 1000));
     }
     return { status: result.status, feed: null, fetchedAt: now };
   }

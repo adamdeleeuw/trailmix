@@ -37,11 +37,9 @@ export interface BikeRide {
 const WESTBOUND_HEADSIGNS = ['waterfront', 'vcc-clark', 'vcc clark'];
 const EASTBOUND_HEADSIGNS = ['king george', 'production way', 'lafarge lake'];
 
-// [start, end) in minutes after midnight, B.C. time, on weekdays
-const BANNED_WINDOWS: Readonly<Record<LineDirection, readonly [number, number]>> = {
-  WESTBOUND: [7 * MINUTES_PER_HOUR, 9 * MINUTES_PER_HOUR],
-  EASTBOUND: [16 * MINUTES_PER_HOUR, 18 * MINUTES_PER_HOUR],
-};
+// each window is [start, end) in minutes after midnight, B.C. time, on weekdays
+const WESTBOUND_BAN = { window: [7 * MINUTES_PER_HOUR, 9 * MINUTES_PER_HOUR], hours: '7–9 a.m.' } as const;
+const EASTBOUND_BAN = { window: [16 * MINUTES_PER_HOUR, 18 * MINUTES_PER_HOUR], hours: '4–6 p.m.' } as const;
 
 /** Whether [lineName] is one of the two SkyTrain lines with rush-hour bike rules. */
 export function hasRushHourBikeRule(lineName: string): boolean {
@@ -88,9 +86,9 @@ export function bikeAboard(ride: BikeRide): BikeAboard {
   const start = ride.departAt === null ? Number.NaN : Date.parse(ride.departAt);
   const end = ride.arriveAt === null ? start : Date.parse(ride.arriveAt);
   if (direction === null || Number.isNaN(start) || Number.isNaN(end) || end - start > MS_PER_DAY) return { kind: 'UNSURE' };
-  if (!overlapsWeekdayWindow(start, end, BANNED_WINDOWS[direction])) return { kind: 'ALLOWED' };
-  const hours = direction === 'WESTBOUND' ? '7–9 a.m.' : '4–6 p.m.';
-  return { kind: 'BANNED', reason: `no bikes on ${ride.name} ${direction.toLowerCase()} trains weekdays ${hours}` };
+  const ban = direction === 'WESTBOUND' ? WESTBOUND_BAN : EASTBOUND_BAN;
+  if (!overlapsWeekdayWindow(start, end, ban.window)) return { kind: 'ALLOWED' };
+  return { kind: 'BANNED', reason: `no bikes on ${ride.name} ${direction.toLowerCase()} trains weekdays ${ban.hours}` };
 }
 
 /** The first reason any of [rides] bans a bike, or null when none does. */

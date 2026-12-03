@@ -372,7 +372,7 @@ describe('Mocked: POST /api/routes/plan bicycle routes', () => {
   test('Rejects an over-limit station route and compares the remaining bicycle-transit alternatives', async () => {
     const journey = stationJourney();
     const bikeTimes = new Map(journey.originStations.map((station, index) => [station.lat, 120 + index * 120]));
-    const transitTimes = new Map(journey.originStations.map((station, index) => [station.lat, [100, 1500, 1000][index] ?? 1800]));
+    const transitTimes = new Map(journey.originStations.map((station, index) => [station.lat, [100, 1500, 1000].at(index) ?? 1800]));
     const rejectedStationLat = journey.originStations[0]?.lat;
     if (rejectedStationLat === undefined) throw new Error('Station fixture is missing its first candidate');
     mockBikeTransitGoogle(

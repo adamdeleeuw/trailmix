@@ -12,10 +12,8 @@ import { reserveTranslinkRequest } from './translink-quota';
 /** The two feeds LiveUpdates reads. Vehicle positions aren't used. */
 export type FeedKind = 'tripUpdates' | 'alerts';
 
-const FEED_URLS: Record<FeedKind, string> = {
-  tripUpdates: 'https://gtfsapi.translink.ca/v3/gtfsrealtime',
-  alerts: 'https://gtfsapi.translink.ca/v3/gtfsalerts',
-};
+const TRIP_UPDATES_URL = 'https://gtfsapi.translink.ca/v3/gtfsrealtime';
+const ALERTS_URL = 'https://gtfsapi.translink.ca/v3/gtfsalerts';
 const FETCH_TIMEOUT_MS = 10_000;
 const TOO_MANY_REQUESTS = 429;
 const FORBIDDEN = 403; // TransLink's answer to a key that's over its limit or revoked
@@ -48,6 +46,11 @@ export function redactKey(text: string, key: string | null = env.translinkApiKey
   return redacted;
 }
 
+/** The URL of one of TransLink's feeds. */
+function feedUrl(kind: FeedKind): string {
+  return kind === 'tripUpdates' ? TRIP_UPDATES_URL : ALERTS_URL;
+}
+
 /** A Retry-After header in seconds, when it's a number. */
 function retryAfter(response: Response): number | undefined {
   const seconds = Number(response.headers.get('retry-after'));
@@ -76,7 +79,7 @@ export async function fetchTranslinkFeed(kind: FeedKind, now: Date): Promise<Fee
   if (key === null) return { status: 'unconfigured' };
   if (!(await reserveTranslinkRequest(now))) return { status: 'capped' };
 
-  const url = `${FEED_URLS[kind]}?apikey=${encodeURIComponent(key)}`;
+  const url = `${feedUrl(kind)}?apikey=${encodeURIComponent(key)}`;
   const logUrl = redactKey(url, key);
   let response: Response;
   try {

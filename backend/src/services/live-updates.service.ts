@@ -125,7 +125,7 @@ export function buildLiveUpdate(
     header: tidy(alert.header) ?? FALLBACK_HEADER,
     description: tidy(alert.description),
     effect: alert.effect,
-    legIndexes: [...new Set(lineIndexes.map((index) => lines[index]?.legIndex ?? -1))].filter((index) => index >= 0),
+    legIndexes: [...new Set(lineIndexes.map((index) => lines.at(index)?.legIndex ?? -1))].filter((index) => index >= 0),
     activeUntil: activeUntil(alert, nowSeconds),
   }));
 

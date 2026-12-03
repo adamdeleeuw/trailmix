@@ -38,6 +38,7 @@
 | 2026-12-01        | 2.1.4, 4.1, 4.2 | Rebased the test review (issue #90) onto PR #109. Where both changed the same test, #109's version was kept. The review's own Navigate Trip and Save Parking Spot end-to-end tests were dropped, since #109's `TripLifecycleTest`, `SaveParkingSpotTest` and `ParkingSpotTest` cover the same use cases, and `TripHistoryTest` now uses #109's shared `E2eApp`. 2.1.4 lists #109's new back-end tests and compares coverage with `main` at `295bb3f`; 4.2 adds View Trip History, mapped to the use case's current steps |
 | 2026-12-02        | 2.1.1, 2.1.4, 4.1, 4.2 | Brought the spec up to the code on `main`: removed `planning-modes.test.ts`, which the review deleted, from 2.1.1; added PR #108's four cancellation tests to the 2.1.4 table and fixed its line links that had moved; cited Plan Multimodal Trip's failure scenarios by their current numbers (5a, 5b); and said the timetabled test's clock is now in 2037. In 4.1, every `e2e/` class resets the account, the shared-support sentence counts three classes, and `TripProgressParsingTest` and `CancelledTripSummaryTest` are listed. The Bike rows in 4.2 also accept the bike-aboard rows |
 | 2026-12-02        | 2.1.1, 2.1.4 | The per-address hourly and per-user daily plan limits can be raised in `backend/.env` (`PLAN_HOURLY_LIMIT_PER_ADDRESS`, `PLAN_DAILY_LIMIT_PER_USER`) for testing days. Added API tests that both follow the environment and that an invalid value stops the backend from starting, and fixed the plan-limit line links that moved |
+| 2026-12-02        | 2.1.4 | Updated the line links into `gtfs-rt-decoder.test.ts` and `live-updates.test.ts`, which moved when their fixture helper was inlined to fix a Codacy issue |
 
 ---
 
@@ -496,8 +497,8 @@ The review was rebased onto PR #109 (live updates over Server-Sent Events, test 
 | [`unit/gtfs-rt-decoder`](../backend/tests/unit/gtfs-rt-decoder.test.ts#L138) | decodes an empty feed | UC3 Navigate Trip 6: reading TransLink's GTFS-Realtime feeds |
 | [`unit/gtfs-rt-decoder`](../backend/tests/unit/gtfs-rt-decoder.test.ts#L144) | reads only its slice of a shared buffer | UC3 Navigate Trip 6: reading TransLink's GTFS-Realtime feeds |
 | [`unit/gtfs-rt-decoder`](../backend/tests/unit/gtfs-rt-decoder.test.ts#L154) | rejects bytes that are not a valid feed | UC3 Navigate Trip 6: reading TransLink's GTFS-Realtime feeds |
-| [`unit/gtfs-rt-decoder`](../backend/tests/unit/gtfs-rt-decoder.test.ts#L180) | decodes the saved trip updates feed | UC3 Navigate Trip 6: reading TransLink's GTFS-Realtime feeds |
-| [`unit/gtfs-rt-decoder`](../backend/tests/unit/gtfs-rt-decoder.test.ts#L215) | decodes the saved alerts feed | UC3 Navigate Trip 6: reading TransLink's GTFS-Realtime feeds |
+| [`unit/gtfs-rt-decoder`](../backend/tests/unit/gtfs-rt-decoder.test.ts#L178) | decodes the saved trip updates feed | UC3 Navigate Trip 6: reading TransLink's GTFS-Realtime feeds |
+| [`unit/gtfs-rt-decoder`](../backend/tests/unit/gtfs-rt-decoder.test.ts#L213) | decodes the saved alerts feed | UC3 Navigate Trip 6: reading TransLink's GTFS-Realtime feeds |
 | [`unit/live-feeds`](../backend/tests/unit/live-feeds.test.ts#L26) | does not poll without demand | NFR 3 Live Update Latency: polling TransLink every 30 s while a trip needs it |
 | [`unit/live-feeds`](../backend/tests/unit/live-feeds.test.ts#L36) | polls both feeds every 30 s for a trip with transit ahead, then stops | NFR 3 Live Update Latency: polling TransLink every 30 s while a trip needs it |
 | [`unit/live-feeds`](../backend/tests/unit/live-feeds.test.ts#L53) | polls only alerts when no transit is ahead | NFR 3 Live Update Latency: polling TransLink every 30 s while a trip needs it |
@@ -525,13 +526,13 @@ The review was rebased onto PR #109 (live updates over Server-Sent Events, test 
 | [`unit/live-match`](../backend/tests/unit/live-match.test.ts#L259) | returns null when no run is the planned one | UC3 Navigate Trip 6: matching the trip's lines to TransLink's runs and alerts |
 | [`unit/live-match`](../backend/tests/unit/live-match.test.ts#L278) | finds the route of a trip_id | UC3 Navigate Trip 6: matching the trip's lines to TransLink's runs and alerts |
 | [`unit/live-match`](../backend/tests/unit/live-match.test.ts#L291) | knows every run in the saved feed | UC3 Navigate Trip 6: matching the trip's lines to TransLink's runs and alerts |
-| [`unit/live-updates`](../backend/tests/unit/live-updates.test.ts#L42) | matches a real run and its alerts | UC3 Navigate Trip 6 and 6a: the live update for the trip's legs, or its scheduled times |
-| [`unit/live-updates`](../backend/tests/unit/live-updates.test.ts#L77) | falls back when trip updates are missing | UC3 Navigate Trip 6 and 6a: the live update for the trip's legs, or its scheduled times |
-| [`unit/live-updates`](../backend/tests/unit/live-updates.test.ts#L88) | falls back when alerts are unusable | UC3 Navigate Trip 6 and 6a: the live update for the trip's legs, or its scheduled times |
-| [`unit/live-updates`](../backend/tests/unit/live-updates.test.ts#L96) | marks a leg whose run skips the boarding stop | UC3 Navigate Trip 6 and 6a: the live update for the trip's legs, or its scheduled times |
-| [`unit/live-updates`](../backend/tests/unit/live-updates.test.ts#L111) | marks a leg whose transfer run is cancelled | UC3 Navigate Trip 6 and 6a: the live update for the trip's legs, or its scheduled times |
-| [`unit/live-updates`](../backend/tests/unit/live-updates.test.ts#L132) | moves the scheduled arrival when the last line has no prediction | UC3 Navigate Trip 6 and 6a: the live update for the trip's legs, or its scheduled times |
-| [`unit/live-updates`](../backend/tests/unit/live-updates.test.ts#L156) | fills in what an alert leaves out | UC3 Navigate Trip 6 and 6a: the live update for the trip's legs, or its scheduled times |
+| [`unit/live-updates`](../backend/tests/unit/live-updates.test.ts#L41) | matches a real run and its alerts | UC3 Navigate Trip 6 and 6a: the live update for the trip's legs, or its scheduled times |
+| [`unit/live-updates`](../backend/tests/unit/live-updates.test.ts#L76) | falls back when trip updates are missing | UC3 Navigate Trip 6 and 6a: the live update for the trip's legs, or its scheduled times |
+| [`unit/live-updates`](../backend/tests/unit/live-updates.test.ts#L87) | falls back when alerts are unusable | UC3 Navigate Trip 6 and 6a: the live update for the trip's legs, or its scheduled times |
+| [`unit/live-updates`](../backend/tests/unit/live-updates.test.ts#L95) | marks a leg whose run skips the boarding stop | UC3 Navigate Trip 6 and 6a: the live update for the trip's legs, or its scheduled times |
+| [`unit/live-updates`](../backend/tests/unit/live-updates.test.ts#L110) | marks a leg whose transfer run is cancelled | UC3 Navigate Trip 6 and 6a: the live update for the trip's legs, or its scheduled times |
+| [`unit/live-updates`](../backend/tests/unit/live-updates.test.ts#L131) | moves the scheduled arrival when the last line has no prediction | UC3 Navigate Trip 6 and 6a: the live update for the trip's legs, or its scheduled times |
+| [`unit/live-updates`](../backend/tests/unit/live-updates.test.ts#L155) | fills in what an alert leaves out | UC3 Navigate Trip 6 and 6a: the live update for the trip's legs, or its scheduled times |
 | [`unit/planner.core`](../backend/tests/unit/planner.core.test.ts#L62) | keeps on-the-way spots and drops spots behind the origin | UC1 Plan Multimodal Trip 5: the nearby saved spots the Planner considers |
 | [`unit/planner.core`](../backend/tests/unit/planner.core.test.ts#L74) | caps candidates at eight closest to the line | UC1 Plan Multimodal Trip 5: the nearby saved spots the Planner considers |
 | [`unit/planner.core`](../backend/tests/unit/planner.core.test.ts#L84) | schedules backward from arrive-by with the parking buffer | UC1 Plan Multimodal Trip 3–5: scheduled back from Arrive by |

@@ -53,7 +53,7 @@ export interface LiveStream {
 /** Opens `GET /api/users/me/trips/:id/live/stream`, with `token` unless it's null. */
 export async function openLiveStream(server: TestServer, tripId: string, token: string | null, query = ''): Promise<LiveStream> {
   const headers: Record<string, string> = { Accept: 'text/event-stream' };
-  if (token !== null) headers.Authorization = bearer(token);
+  if (token) headers.Authorization = bearer(token);
   const res = await new Promise<http.IncomingMessage>((resolve, reject) => {
     const req = http.get({ host: '127.0.0.1', port: server.port, path: `/api/users/me/trips/${tripId}/live/stream${query}`, headers }, resolve);
     req.on('error', reject);

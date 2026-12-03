@@ -94,7 +94,7 @@ describe('Unmocked: POST /api/routes/plan', () => {
         expect(leg.to.label).not.toBe('Transit connection');
       }
       for (let index = 1; index < option.legs.length; index += 1) {
-        expect(option.legs[index - 1]?.mode === 'WALK' && option.legs[index]?.mode === 'WALK').toBe(false);
+        expect(option.legs.at(index - 1)?.mode === 'WALK' && option.legs.at(index)?.mode === 'WALK').toBe(false);
       }
     }
   }, 30_000);

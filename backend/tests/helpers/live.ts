@@ -115,13 +115,17 @@ export const FEED_PATHS = { tripUpdates: '/v3/gtfsrealtime', alerts: '/v3/gtfsal
  * @returns The spy, whose calls are the URLs asked for.
  */
 export function fakeTranslink(answer: (kind: keyof typeof FEED_PATHS) => FakeAnswer): jest.SpyInstance {
-  return jest.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
-    const url = new URL(input instanceof Request ? input.url : String(input));
-    const kind = url.pathname === FEED_PATHS.tripUpdates ? 'tripUpdates' : url.pathname === FEED_PATHS.alerts ? 'alerts' : null;
-    if (url.hostname !== 'gtfsapi.translink.ca' || kind === null) throw new Error(`Unexpected fetch of ${url.pathname}`);
-    const result = answer(kind);
-    if (result instanceof Error) throw result;
-    if (typeof result === 'number') return new Response('<html>error</html>', { status: result });
-    return new Response(result, { status: 200, headers: { 'content-type': 'application/octet-stream' } });
-  });
+  // a throw in the executor rejects the promise, as a failed fetch does
+  return jest.spyOn(globalThis, 'fetch').mockImplementation((input) => new Promise((resolve) => { resolve(translinkResponse(input, answer)); }));
+}
+
+// fake TransLink's answer to one request, which throws for any other URL or an Error answer
+function translinkResponse(input: string | URL | Request, answer: (kind: keyof typeof FEED_PATHS) => FakeAnswer): Response {
+  const url = new URL(input instanceof Request ? input.url : String(input));
+  const kind = url.pathname === FEED_PATHS.tripUpdates ? 'tripUpdates' : url.pathname === FEED_PATHS.alerts ? 'alerts' : null;
+  if (url.hostname !== 'gtfsapi.translink.ca' || kind === null) throw new Error(`Unexpected fetch of ${url.pathname}`);
+  const result = answer(kind);
+  if (result instanceof Error) throw result;
+  if (typeof result === 'number') return new Response('<html>error</html>', { status: result });
+  return new Response(result, { status: 200, headers: { 'content-type': 'application/octet-stream' } });
 }
