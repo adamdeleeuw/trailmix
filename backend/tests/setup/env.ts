@@ -17,3 +17,5 @@ process.env.MAX_BICYCLE_ONLY_DISTANCE_METERS = '50000';
 process.env.RATE_LIMITS_DISABLED = '';
 process.env.PLAN_DAILY_CAP = '';
 process.env.PLAN_MONTHLY_CAP = '';
+process.env.PLAN_HOURLY_LIMIT_PER_ADDRESS = '';
+process.env.PLAN_DAILY_LIMIT_PER_USER = '';

@@ -50,15 +50,19 @@ export class FixedWindowLimiter {
 
 const after = (ms: number) => (start: number): number => start + ms;
 
-/** Builds a fresh set of the limits in decision 4, one set per app instance. */
+/**
+ * Builds a fresh set of the limits in decision 4, one set per app instance.
+ *
+ * @throws If PLAN_HOURLY_LIMIT_PER_ADDRESS or PLAN_DAILY_LIMIT_PER_USER is set but isn't a positive whole number.
+ */
 export function createLimiters() {
   return {
     api: new FixedWindowLimiter(300, after(MINUTE_MS)), // per address, every /api request
     signIn: new FixedWindowLimiter(10, after(MINUTE_MS)), // per address
-    plansPerAddress: new FixedWindowLimiter(30, after(HOUR_MS)),
+    plansPerAddress: new FixedWindowLimiter(env.planHourlyLimitPerAddress, after(HOUR_MS)),
     signedInUser: new FixedWindowLimiter(60, after(MINUTE_MS)), // per user, every signed-in request
     plansPerUserMinute: new FixedWindowLimiter(10, after(MINUTE_MS)),
-    plansPerUserDay: new FixedWindowLimiter(20, (start) => nextBcMidnight(new Date(start)).getTime()),
+    plansPerUserDay: new FixedWindowLimiter(env.planDailyLimitPerUser, (start) => nextBcMidnight(new Date(start)).getTime()),
   };
 }
 

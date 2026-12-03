@@ -26,6 +26,8 @@ afterEach(() => {
   jest.restoreAllMocks();
   delete process.env.PLAN_DAILY_CAP;
   delete process.env.PLAN_MONTHLY_CAP;
+  delete process.env.PLAN_HOURLY_LIMIT_PER_ADDRESS;
+  delete process.env.PLAN_DAILY_LIMIT_PER_USER;
 });
 
 // sends one plan request as [token], from the client address [ip] (Caddy passes it on in X-Forwarded-For)
@@ -271,5 +273,64 @@ describe('Mocked: POST /api/routes/plan limits', () => {
     expectGenericTooMany(response);
     expect(response.headers['retry-after']).toBeDefined();
     expect(google.mock.calls.length).toBe(callsBefore);
+  });
+
+  // Mocked behavior: Google answers every call; the per-address limit is raised to 35 an hour in the environment,
+  // the way an operator would set it in backend/.env for a testing day
+  // Input: 35 plans from five users on one address within an hour, then a plan from a sixth user on that address
+  // Expected status code: 200 for the first 35, then 429
+  // Expected behavior: the address limit follows the environment instead of the default 30
+  // Expected output: { error } only, with Retry-After
+  test('Uses the per-address hourly limit set in the environment', async () => {
+    process.env.PLAN_HOURLY_LIMIT_PER_ADDRESS = '35';
+    fakeGoogleRoutes();
+    const app = createApp();
+    for (const count of [8, 8, 8, 8, 3]) {
+      const { token } = await createSignedInUser();
+      await planOk(app, token, count);
+    }
+    const { token } = await createSignedInUser();
+
+    const response = await plan(app, token);
+
+    expectGenericTooMany(response);
+    expect(response.headers['retry-after']).toBeDefined();
+  });
+
+  // Mocked behavior: Google answers every call; the clock moves forward a minute after each 10 plans; the per-user
+  // daily limit is raised to 25 in the environment
+  // Input: 26 plans from one user on the same day
+  // Expected status code: 200 for the first 25, then 429
+  // Expected behavior: the user's daily limit follows the environment instead of the default 20
+  // Expected output: { error } only, with Retry-After running to midnight B.C. time
+  test('Uses the per-user daily limit set in the environment', async () => {
+    process.env.PLAN_DAILY_LIMIT_PER_USER = '25';
+    fakeGoogleRoutes();
+    const app = createApp();
+    const { token } = await createSignedInUser();
+    await planOk(app, token, 10);
+    advanceClock(MINUTE_MS + 1000);
+    await planOk(app, token, 10);
+    advanceClock(MINUTE_MS + 1000);
+    await planOk(app, token, 5);
+
+    const response = await plan(app, token);
+
+    expectGenericTooMany(response);
+    expect(Number(response.headers['retry-after'])).toBe(secondsUntil(NEXT_MIDNIGHT_BC));
+  });
+
+  // Mocked behavior: none
+  // Input: PLAN_HOURLY_LIMIT_PER_ADDRESS or PLAN_DAILY_LIMIT_PER_USER set to a value that isn't a positive whole number
+  // Expected status code: none, the app isn't built
+  // Expected behavior: a typo stops the backend from starting, instead of silently running with the default
+  // Expected output: an error
+  test.each([
+    ['PLAN_HOURLY_LIMIT_PER_ADDRESS=1OO', { PLAN_HOURLY_LIMIT_PER_ADDRESS: '1OO' }],
+    ['PLAN_DAILY_LIMIT_PER_USER=0', { PLAN_DAILY_LIMIT_PER_USER: '0' }],
+  ])('Refuses to start with %s', (_setting, settings) => {
+    Object.assign(process.env, settings);
+
+    expect(() => createApp()).toThrow();
   });
 });
