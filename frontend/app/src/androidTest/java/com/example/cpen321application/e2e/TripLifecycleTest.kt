@@ -36,6 +36,7 @@ private const val ARRIVE_STEP_DEGREES = 0.0002 // about 22 m of latitude
 
 private val END_BUTTON = hasText("End") and hasClickAction()
 private val NEXT_LEG = hasText("Next leg") and hasClickAction()
+private val PREV_LEG = hasText("Prev leg") and hasClickAction()
 
 /**
  * End-to-end tests for the Save Trip for Later and Navigate Trip use cases, against the real backend, Google Places
@@ -112,8 +113,9 @@ class TripLifecycleTest {
     }
 
     /**
-     * Navigate Trip, success: Start opens Navigation on the first leg, Next leg moves through the legs, and End away
-     * from the destination asks first: Keep going returns to Navigation, and End trip cancels the trip.
+     * Navigate Trip, success: Start opens Navigation on the first leg, Next leg moves through the legs, Prev leg moves
+     * back one, and End away from the destination asks first: Keep going returns to Navigation, and End trip cancels
+     * the trip.
      */
     @Test
     fun startNavigatesTheTripAndEndingEarlyCancelsIt() {
@@ -128,8 +130,19 @@ class TripLifecycleTest {
         // (arrivingAtTheDestinationCompletesTheTrip leaves it at the destination, where End wouldn't ask)
         app.sendMockLocations(started.route!!.legs.first().from.location)
 
+        val legs = started.route!!.legs.size
+        rule.onNode(PREV_LEG).assertDoesNotExist() // on the first leg
         repeat(MAX_LEGS) { if (app.exists(NEXT_LEG)) rule.onNode(NEXT_LEG).performClick() }
         rule.onNode(NEXT_LEG).assertDoesNotExist() // on the last leg
+        rule.onNodeWithText("Leg $legs of $legs").assertIsDisplayed()
+
+        if (legs > 1) {
+            // back one leg, and GPS at the trip's start doesn't move it on again
+            rule.onNode(PREV_LEG).performClick()
+            rule.onNodeWithText("Leg ${legs - 1} of $legs").assertIsDisplayed()
+            rule.onNode(NEXT_LEG).performClick()
+            rule.onNodeWithText("Leg $legs of $legs").assertIsDisplayed()
+        }
 
         // the location is far from the destination, so End asks first
         rule.onNode(END_BUTTON).performClick()

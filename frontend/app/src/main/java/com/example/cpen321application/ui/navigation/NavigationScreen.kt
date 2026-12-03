@@ -65,7 +65,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
@@ -122,7 +124,7 @@ private const val CURRENT_WIDTH = 16f
 private const val OTHER_WIDTH = 10f
 private const val UPCOMING_ALPHA = 0.5f // legs still to come are drawn faded
 private val DONE_GREY = Color(0xFF8B918E)
-private val CARD_SPACE = 190.dp // the leg card's height, so the map keeps the user clear of it
+private val CARD_SPACE = 190.dp // the leg card's height until it's measured, so the map keeps the user and compass clear of it
 private val BAR_SPACE = 112.dp // the bottom bar's height
 private val ARROW_SIZE = 34.dp
 private const val ALERT_COLLAPSED_LINES = 2
@@ -134,8 +136,9 @@ private const val ALERT_COLLAPSED_LINES = 2
  * The map follows the user heading-up, with the current leg highlighted and finished legs grey.
  * Dragging the map stops following until **Re-centre**. On a drive or walk leg the top card shows
  * the next turn and how far away it is. On a transit leg it says what to board, then where to get
- * off once the user is riding. **Next leg** is there in case GPS is wrong. Reaching a leg's end
- * moves to the next leg, and reaching the destination completes the trip. The bottom bar shows
+ * off once the user is riding. **Next leg** and **Prev leg** are there in case GPS is wrong. Reaching a
+ * leg's end moves to the next leg, except right after **Prev leg** while the user is still at that leg's end,
+ * and reaching the destination completes the trip. The map's compass sits just under the card and its alerts. The bottom bar shows
  * the arrival, the distance left and **End**, which asks first when the user is far from the
  * destination and cancels the trip if they confirm. After a completed trip, a summary shows
  * until **Done**.
@@ -182,6 +185,9 @@ private fun ActiveTrip(trips: TripHistoryViewModel, live: LiveUpdatesViewModel, 
         mutableIntStateOf(route?.let { currentLegAt(it, trip.actualStart, Instant.now()) } ?: 0)
     }
     var here by remember { mutableStateOf<LatLng?>(null) }
+    // the leg the user went back to with Prev leg, kept until they move away from its end
+    var heldLeg by rememberSaveable(trip.id) { mutableStateOf<Int?>(null) }
+    var cardHeight by remember { mutableStateOf(CARD_SPACE) }
     var confirmingEarly by remember { mutableStateOf(false) }
     // so arriving ends the trip once, even across rotation, and a failed end is left to End
     var arrived by rememberSaveable(trip.id) { mutableStateOf(false) }
@@ -194,24 +200,22 @@ private fun ActiveTrip(trips: TripHistoryViewModel, live: LiveUpdatesViewModel, 
 
     if (route != null && line != null) {
         FollowLocation { fix ->
-            legIndex = legAfterFix(route, legIndex, fix, firstFix = here == null)
+            val next = legAfterFix(route, legIndex, fix, firstFix = here == null)
+            heldLeg = heldLeg?.takeIf { it == legIndex && next != legIndex } // released once away from its end
+            if (heldLeg == null) legIndex = next
             here = fix
             if (!arrived && hasArrived(route, legIndex, fix)) {
                 arrived = true
                 end(true)
             }
         }
-        NavigationMap(route, legIndex, here, position?.bearing)
+        NavigationMap(route, legIndex, here, position?.bearing, cardHeight)
         MapStatusBarScrim()
-        Column(
-            Modifier.statusBarsPadding().padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            LegCard(route, legIndex, line, position?.alongMetres, update, onNext = {
-                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                legIndex++
-            })
-            alertsAhead(update, legIndex).takeIf { it.isNotEmpty() }?.let { AlertBanner(it) }
+        // Prev leg holds the leg it goes back to, so GPS at that leg's end doesn't move straight on again
+        LegCards(route, legIndex, line, position?.alongMetres, update, onHeight = { cardHeight = it }) { step ->
+            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            legIndex += step
+            heldLeg = legIndex.takeIf { step < 0 }
         }
     }
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Bottom) {
@@ -265,8 +269,32 @@ private fun FollowLocation(onFix: (LatLng) -> Unit) {
     }
 }
 
+// the leg card and the alerts ahead under it, reporting their height so the map's compass sits below them
 @Composable
-private fun NavigationMap(route: RouteOption, legIndex: Int, here: LatLng?, bearing: Float?) {
+private fun LegCards(
+    route: RouteOption,
+    legIndex: Int,
+    line: LegLine,
+    along: Double?,
+    update: LiveUpdate?,
+    onHeight: (Dp) -> Unit,
+    onStep: (Int) -> Unit,
+) {
+    val density = LocalDensity.current
+    Column(
+        Modifier
+            .onSizeChanged { onHeight(with(density) { it.height.toDp() }) }
+            .statusBarsPadding()
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        LegCard(route, legIndex, line, along, update, onPrevious = { onStep(-1) }, onNext = { onStep(1) })
+        alertsAhead(update, legIndex).takeIf { it.isNotEmpty() }?.let { AlertBanner(it) }
+    }
+}
+
+@Composable
+private fun NavigationMap(route: RouteOption, legIndex: Int, here: LatLng?, bearing: Float?, cardHeight: Dp) {
     val context = LocalContext.current.applicationContext
     val camera = rememberCameraPositionState { position = CameraPosition.fromLatLngZoom(VANCOUVER, FOLLOW_ZOOM) }
     var loaded by remember { mutableStateOf(false) }
@@ -288,7 +316,7 @@ private fun NavigationMap(route: RouteOption, legIndex: Int, here: LatLng?, bear
                 zoomControlsEnabled = false,
                 mapToolbarEnabled = false,
             ),
-            contentPadding = PaddingValues(top = CARD_SPACE, bottom = BAR_SPACE),
+            contentPadding = PaddingValues(top = cardHeight, bottom = BAR_SPACE),
             onMapLoaded = { loaded = true },
         ) {
             route.legs.forEachIndexed { i, leg ->
@@ -373,7 +401,15 @@ private fun NavigationLegLine(leg: PlanLeg, done: Boolean, current: Boolean) {
 // High-glancability leg banner: deep Pacific Cedar gantry style for active turns, crisp mode-striped
 // telemetry card for transit and overview legs, with segmented progress and Flighty-style live indicator.
 @Composable
-private fun LegCard(route: RouteOption, legIndex: Int, line: LegLine, along: Double?, update: LiveUpdate?, onNext: () -> Unit) {
+private fun LegCard(
+    route: RouteOption,
+    legIndex: Int,
+    line: LegLine,
+    along: Double?,
+    update: LiveUpdate?,
+    onPrevious: () -> Unit,
+    onNext: () -> Unit,
+) {
     val leg = route.legs[legIndex]
     val turn = legTurn(leg.steps, line.turns, along, line.ride)
     val status = liveStatus(route, legIndex, update)
@@ -441,37 +477,61 @@ private fun LegCard(route: RouteOption, legIndex: Int, line: LegLine, along: Dou
                         color = titleColor,
                     )
                 }
-                Row(
-                    Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Box(Modifier.weight(1f)) {
-                        status?.let { LiveStatusBadge(it) }
-                    }
-                    if (legIndex < route.legs.lastIndex) {
-                        FilledTonalButton(
-                            onClick = onNext,
-                            shape = CircleShape,
-                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                            colors = if (isTurnBanner) {
-                                ButtonDefaults.filledTonalButtonColors(
-                                    containerColor = Color.White.copy(alpha = 0.16f),
-                                    contentColor = Color.White,
-                                )
-                            } else {
-                                ButtonDefaults.filledTonalButtonColors(
-                                    containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                                    contentColor = MaterialTheme.colorScheme.onSurface,
-                                )
-                            },
-                        ) {
-                            Text("Next leg", style = MaterialTheme.typography.labelMedium)
-                        }
-                    }
-                }
+                LegCardFooter(
+                    status,
+                    canGoBack = legIndex > 0,
+                    canGoOn = legIndex < route.legs.lastIndex,
+                    onBanner = isTurnBanner,
+                    onPrevious = onPrevious,
+                    onNext = onNext,
+                )
             }
         }
+    }
+}
+
+// Prev leg on the left, the live status in the middle and Next leg on the right, each button only when there's a leg
+@Composable
+private fun LegCardFooter(
+    status: LiveStatus?,
+    canGoBack: Boolean,
+    canGoOn: Boolean,
+    onBanner: Boolean,
+    onPrevious: () -> Unit,
+    onNext: () -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (canGoBack) LegStepButton("Prev leg", onBanner, onPrevious)
+        Box(Modifier.weight(1f)) {
+            status?.let { LiveStatusBadge(it) }
+        }
+        if (canGoOn) LegStepButton("Next leg", onBanner, onNext)
+    }
+}
+
+@Composable
+private fun LegStepButton(label: String, onBanner: Boolean, onClick: () -> Unit) {
+    FilledTonalButton(
+        onClick = onClick,
+        shape = CircleShape,
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+        colors = if (onBanner) {
+            ButtonDefaults.filledTonalButtonColors(
+                containerColor = Color.White.copy(alpha = 0.16f),
+                contentColor = Color.White,
+            )
+        } else {
+            ButtonDefaults.filledTonalButtonColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                contentColor = MaterialTheme.colorScheme.onSurface,
+            )
+        },
+    ) {
+        Text(label, style = MaterialTheme.typography.labelMedium)
     }
 }
 
