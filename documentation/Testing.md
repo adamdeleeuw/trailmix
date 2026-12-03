@@ -39,7 +39,8 @@
 | 2026-12-02        | 2.1.1, 2.1.4, 4.1, 4.2 | Brought the spec up to the code on `main`: removed `planning-modes.test.ts`, which the review deleted, from 2.1.1; added PR #108's four cancellation tests to the 2.1.4 table and fixed its line links that had moved; cited Plan Multimodal Trip's failure scenarios by their current numbers (5a, 5b); and said the timetabled test's clock is now in 2037. In 4.1, every `e2e/` class resets the account, the shared-support sentence counts three classes, and `TripProgressParsingTest` and `CancelledTripSummaryTest` are listed. The Bike rows in 4.2 also accept the bike-aboard rows |
 | 2026-12-02        | 2.1.1, 2.1.4 | The per-address hourly and per-user daily plan limits can be raised in `backend/.env` (`PLAN_HOURLY_LIMIT_PER_ADDRESS`, `PLAN_DAILY_LIMIT_PER_USER`) for testing days. Added API tests that both follow the environment and that an invalid value stops the backend from starting, and fixed the plan-limit line links that moved |
 | 2026-12-02        | 2.1.4 | Updated the line links into `gtfs-rt-decoder.test.ts` and `live-updates.test.ts`, which moved when their fixture helper was inlined to fix a Codacy issue |
-| 2026-12-03        | 3.2 | Recorded the NFR 3 latency test results from commit `5085fa1` |
+| 2026-12-03        | 2.1.4, 3.2 | Recounted the mapped back-end cases after the Dec 2 plan-limit tests (387, with `test.each` counted once) and refreshed the Planner response-time, planner-load and live-update logs on Node 22.23.5 at commit `39467f2` |
+| 2026-12-03        | 2.2 | Corrected the GitHub Actions workflow path |
 
 ---
 
@@ -186,7 +187,7 @@ The review was rebased onto PR #109 (live updates over Server-Sent Events, test 
 **What each back-end test checks.** "UC" is a formal use case in 3.5 and its step; "Use case" is one of the use cases in 3.4; "§4.1" is an interface rule in 4.1. The front-end tests are mapped step by step in 4.2.
 
 <details>
-<summary>All 383 back-end tests, a <code>test.each</code> counted once (click to expand)</summary>
+<summary>All 387 back-end tests, a <code>test.each</code> counted once (click to expand)</summary>
 
 | **File** | **Test** | **Checks** |
 | -------- | -------- | ---------- |
@@ -582,7 +583,7 @@ The review was rebased onto PR #109 (live updates over Server-Sent Events, test 
 
 ### 2.2. GitHub Actions Configuration Location
 
-`~/.github/workflows/backend.yml` (the `test` job runs the same script, with a `mongo:7.0` service container, then the unit tests with `npm test -- tests/unit/` and the NFR tests with `scripts/run-backend-nfr-tests.sh`)
+`.github/workflows/backend.yml` (the `test` job runs the same script, with a `mongo:7.0` service container, then the unit tests with `npm test -- tests/unit/` and the NFR tests with `scripts/run-backend-nfr-tests.sh`)
 
 Each run posts a coverage table for all three runs on its summary page and uploads the three HTML reports as the `backend-coverage` artifact. The combined report is also uploaded to Codacy.
 
@@ -651,19 +652,19 @@ NFR 3 is the second automated NFR test, in place of the Security test planned at
 - **Planning Response Time**
 
   - **Verification:** The test signs in a user with a car, a gas price, a transit fare and three saved parking spots between UBC and Waterfront Station, then sends 20 authenticated `POST /api/routes/plan` requests from UBC to Waterfront with Drive and Transit allowed. It replaces Google Routes with a stub that waits the latencies in [`backend/tests/fixtures/planner-google-latencies.json`](../backend/tests/fixtures/planner-google-latencies.json) (35 ms for the driving matrix, 50 ms for each transit matrix and 40 ms for each route's details) before answering, and answers each matrix for the origins and destinations it was sent. Each plan therefore waits on three Google rounds in a row: the driving and direct transit matrices together, the transit matrix from the spots that survive pruning, and the route details. The timing covers the whole request through Express, the session check, MongoDB, and the Planner's candidate selection, scheduling, pricing and ranking, without depending on Google's speed or charging the API key. It measures each request with `performance.now()`, checks that every response is `200` with three routes, and passes only if the 95th percentile is at most 4,000 ms. The fixture latencies are far below real Google calls, so this measures the time the Planner itself adds, not Google's.
-  - **Log Output** (2026-11-17, Node 24.11.1, branch `planner-pruning-86`)
+  - **Log Output** (2026-12-03, Node 22.23.5, commit `39467f2`)
     ```
-    Planner response times ms: 299.9, 200.5, 214.6, 199.7, 185.2, 186.0, 187.3, 186.2, 186.5, 186.9, 186.9, 186.3, 188.3, 182.4, 184.4, 186.5, 186.7, 186.5, 187.9, 185.4
-    Planner p95: 214.6 ms. Last plan's screening: Planner screening: 7 matrix elements for 3 spots, 1 pruned, wave 1 64 ms, wave 2 62 ms
+    Planner response times ms: 258.9, 220.8, 217.4, 199.3, 200.0, 202.7, 196.7, 200.6, 219.8, 198.1, 201.5, 200.9, 204.4, 204.3, 199.2, 199.2, 200.3, 202.1, 202.0, 201.3
+    Planner p95: 220.8 ms. Last plan: Planner usage: modes DRIVE+TRANSIT, 3 Route Matrix calls (7 elements), 4 route-detail calls (0 reused), 3 options
     Test Suites: 1 passed, 1 total
     Tests:       1 passed, 1 total
     ```
-  - **Pruning tradeoff (issue #86):** The Planner logs one `Planner screening` line per plan, with the Route Matrix elements it priced, the spots it pruned and how long each round took. Before #86 a plan priced every candidate spot's transit, so with `n` spots it priced `2(n + 1)` elements in one round; now it prices `n + 2` in the first round and one more per surviving spot in the second, so it saves exactly one element per pruned spot. In the run above, pruning saved 1 of 8 elements per plan (12.5%). The cost is a second round trip: on the same stub, the code before #86 had a p95 of 135.9 ms, so pruning added about 79 ms in this run (57 ms in the 2026-11-15 run), roughly one extra transit matrix call plus run-to-run variation. With real Google latencies the extra round trip costs more, and the saving is only as large as the number of spots pruned, which is zero when every spot could still win. For a user with few saved spots the latency cost outweighs the saving in elements; the saving grows with the number of saved spots near the route, and planning stays well within the 4 s target either way. Asking for alternative transit routes adds no request and stays in the Essentials SKU, so it costs nothing extra.
+  - **Pruning tradeoff (issue #86):** The Planner logs one `Planner usage` line per plan, with the Route Matrix calls and elements used, route details and options returned. Before #86 a plan priced every candidate spot's transit, so with `n` spots it priced `2(n + 1)` elements in one round; now it prices `n + 2` in the first round and one more per surviving spot in the second, so it saves exactly one element per pruned spot. In the run above, 7 elements were priced for 3 spots, so pruning saved 1 of 8 elements per plan (12.5%). The cost is a second round trip: on the same stub, the code before #86 had a p95 of 135.9 ms, so pruning added about 85 ms in this run (57 ms in the 2026-11-15 run), roughly one extra transit matrix call plus run-to-run variation. With real Google latencies the extra round trip costs more, and the saving is only as large as the number of spots pruned, which is zero when every spot could still win. For a user with few saved spots the latency cost outweighs the saving in elements; the saving grows with the number of saved spots near the route, and planning stays well within the 4 s target either way. Asking for alternative transit routes adds no request and stays in the Essentials SKU, so it costs nothing extra.
 
 - **Live Update Latency**
 
   - **Verification:** The test runs the real app, `GET /api/users/me/trips/:id/live/stream` endpoint, TransLink poller, request quota and test MongoDB, with only TransLink faked (by mocking `fetch`) and the poller and the stream's checks on a fake clock, so minutes of polling run in about a second. For each case it signs in a user, creates an active trip that rides the 99 and then walks, and opens the trip's stream once, as Navigation does. The fake TransLink then publishes a change: a new 300 s delay on the trip's run in one test, and a new alert on its line in the other. To measure the worst case rather than one lucky timing, each test publishes the change at 10 points in the poller's 30 s cycle (every 3 s), with the stream's 5 s checks 0, 1, 2.5 and 4 s out of step with the poller (another rider's trip started the polling earlier), which is 40 runs per test. Each run measures the time from TransLink publishing the change to the event that pushes it, and checks every event is `live: true`. The test prints the worst and mean latency over the 40 runs, and passes only if the worst is at most 60 s. The expected worst case is a change published just after a poll, fetched by the next poll and pushed at the stream's next check, about 30 + 5 s.
-  - **Log Output** (2026-12-03, Node 26.13.0, commit `5085fa1`)
+  - **Log Output** (2026-12-03, Node 22.23.5, commit `39467f2`)
     ```
     NFR 3 delay: worst 32.999 s, mean 17.2 s over 40 phases
     NFR 3 alert: worst 32.999 s, mean 17.2 s over 40 phases
@@ -674,9 +675,9 @@ NFR 3 is the second automated NFR test, in place of the Security test planned at
 - **Planner under load (issue #89)**
 
   - **Verification:** One app instance serves 200 `POST /api/routes/plan` requests from 50 signed-in users on 50 client addresses, 4 each, with 20 in flight at a time. Google is stubbed at the fixture latencies above, and the all-users caps are raised in the environment, as an operator would for a load test, so the test measures the limits and the Google call cap under load rather than the caps. It logs requests per second, the median and 95th-percentile latency and the count of each status, and passes only if no request gets a `500`.
-  - **Log Output** (2026-11-18, branch `server-db-robust`)
+  - **Log Output** (2026-12-03, Node 22.23.5, commit `39467f2`)
     ```
-    Planner load: 200 plans in 2.8 s (70.9 per second); median 263.5 ms, p95 430.7 ms; statuses {"200":200}
+    Planner load: 200 plans in 3.6 s (55.5 per second); median 324.8 ms, p95 513.7 ms; statuses {"200":200}
     ```
 
 - **Backup restore drill (issue #89)**
