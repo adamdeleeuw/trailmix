@@ -72,6 +72,14 @@ export const env = {
     return process.env.RATE_LIMITS_DISABLED === 'true' && process.env.NODE_ENV !== 'production';
   },
 
+  // plan limits an operator can raise in backend/.env for a testing or grading day, read each time an app is built
+  get planHourlyLimitPerAddress(): number {
+    return positiveIntegerEnv('PLAN_HOURLY_LIMIT_PER_ADDRESS', 30);
+  },
+  get planDailyLimitPerUser(): number {
+    return positiveIntegerEnv('PLAN_DAILY_LIMIT_PER_USER', 20);
+  },
+
   // TransLink Open API key for live trip updates and alerts (#87). Optional: without it, live updates say live: false
   get translinkApiKey(): string | null {
     const value = process.env.TRANSLINK_API_KEY?.trim();
