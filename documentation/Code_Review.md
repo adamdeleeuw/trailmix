@@ -16,6 +16,7 @@
 | 2026-12-02        | 2.4 | Codacy's ESLint had stopped partway through every analysis since 2026-11-18, because `security-node/detect-unhandled-async-errors` crashes on a `try` without a `catch` in an `async function` declaration, so the ESLint issues it showed were left over from older runs. After the crash was fixed (#112), the first full run reported 101 issues. Fixed 6: four multi-line ternaries, an always-false `closed` check in `trips.controller.ts`, and an `eslint-disable` comment that named `no-require-imports` by its old name. Justified the other 95, adding a new pattern for `prefer-nullish-coalescing` and the new locations of the existing patterns (mostly code from #89 that Codacy's ESLint had never finished checking), and updated the line links that moved |
 | 2026-12-02        | 2.4 | Checked the Codacy setup against the course's requirements: turned off Pylint, Prospector and Bandit, which had been enabled on the repository besides detekt, ESLint and Trivy, and removed the two inline suppressions of Codacy rules (an `eslint-disable` comment in `field-crypto.test.ts` and a detekt `LongParameterList` suppression in `FakePlannerApi.kt`) by fixing the code instead. Removed the Bandit `B310` justification, since Bandit no longer runs. Justified the two remaining departures from the provided setup: the `ignorePatterns` added to `.eslintrc.json` and two compiler `@Suppress("DEPRECATION")` annotations |
 | 2026-12-02        | 2.4 | Went through the 94 issues Codacy reported on `main` after the configurable plan limits (#114) merged, all of them justified, and fixed the 41 that could be fixed in code instead of justified. Rewrote 29 of the 33 `detect-object-injection` lines (array indexes read with `.at()`, the live feed poller's per-feed state kept in `Map`s, the fare tiers and bike ban windows picked by destructuring or a ternary, the plan caps passed their environment value instead of its name, and the `$date` tag read as a plain property), and fixed both timing attack lines, both `fs` filename lines, both `no-void` lines, both `require-await` fakes, the unsafe regular expression and the `prefer-nullish-coalescing` line. Removed the justifications of the six patterns that no longer have issues, narrowed the object injection one to the 4 lines left, and updated the line links that moved |
+| 2026-12-02        | 2.1, 2.2, 2.3 | Updated the commit Codacy ran on to the merge of #115 and replaced the four Codacy screenshots with ones from that analysis (53 open issues). Removed the note that the tests run on the same commit, since `Testing.md` 2.1.2 still names the earlier one |
 
 ---
 
@@ -23,9 +24,9 @@
 
 ### 2.1. Commit Hash Where Codacy Ran
 
-`4af7b0632009b09bca8502b04ef34cc77fee5e7a`
+`ea7b86ea53bba9f26f45627185f4069d421eac2b`
 
-This is the last commit on `main` that changes code, the same one the tests run on (see `Testing.md` 2.1.2).
+This is the merge of PR #115, the last commit on `main` that changes code.
 
 ### 2.2. Unfixed Issues per Codacy Category
 
