@@ -1,10 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Android 12 and higher. The session token never leaves the device. -->
+<!-- Android 12 and higher. The session token and recent searches never leave the device. -->
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="file" path="datastore/session.preferences_pb" />
+        <exclude domain="file" path="datastore/recent_searches.preferences_pb" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="file" path="datastore/session.preferences_pb" />
+        <exclude domain="file" path="datastore/recent_searches.preferences_pb" />
     </device-transfer>
 </data-extraction-rules>

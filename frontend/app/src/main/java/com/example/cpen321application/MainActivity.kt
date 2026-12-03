@@ -11,9 +11,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.cpen321application.data.BackendApi
+import com.example.cpen321application.data.DataStoreRecentSearchStore
 import com.example.cpen321application.data.DataStoreSessionStore
 import com.example.cpen321application.data.GoogleSignInClient
 import com.example.cpen321application.data.RouteOption
@@ -36,6 +38,8 @@ import com.example.cpen321application.ui.questionnaire.QuestionnaireScreen
 import com.example.cpen321application.ui.questionnaire.QuestionnaireViewModel
 import com.example.cpen321application.ui.theme.CPEN321ApplicationTheme
 import com.google.android.gms.maps.MapsInitializer
+import java.io.IOException
+import kotlinx.coroutines.launch
 
 /** The app's only activity. [AuthViewModel] decides which screen it shows. */
 class MainActivity : ComponentActivity() {
@@ -69,7 +73,7 @@ class MainActivity : ComponentActivity() {
         viewModelFactory { initializer { EditProfileViewModel(BackendApi, DataStoreSessionStore(application)) } }
     }
 
-    // clears the questionnaire, trip history and profile too, so the next sign-in starts them empty
+    // clears the questionnaire, trip history, profile and recent searches too, so the next sign-in starts them empty
     private fun signOut() {
         resetScreens()
         viewModel.signOut()
@@ -85,6 +89,15 @@ class MainActivity : ComponentActivity() {
         tripHistoryViewModel.reset()
         liveUpdatesViewModel.reset()
         profileViewModel.reset()
+        lifecycleScope.launch { forgetRecentSearches() }
+    }
+
+    // a failed write leaves the places listed, which shouldn't stop the sign-out
+    private suspend fun forgetRecentSearches() {
+        try {
+            DataStoreRecentSearchStore(application).clear()
+        } catch (ignored: IOException) {
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {

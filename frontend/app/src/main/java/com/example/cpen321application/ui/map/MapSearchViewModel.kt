@@ -8,6 +8,8 @@ import androidx.lifecycle.viewModelScope
 import com.example.cpen321application.data.PlaceDetails
 import com.example.cpen321application.data.PlaceSearch
 import com.example.cpen321application.data.PlaceSuggestion
+import com.example.cpen321application.data.RecentSearchStore
+import com.example.cpen321application.data.withRecent
 import java.io.IOException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -26,12 +28,15 @@ const val SEARCH_FAILED = "Couldn't search. Check your connection."
 enum class SearchStatus { IDLE, LOADING, RESULTS, NO_RESULTS, FAILED }
 
 /**
- * The Map tab's search bar: suggestions as the user types, biased to Metro Vancouver.
+ * The Map tab's search bar: suggestions as the user types, biased to Metro Vancouver, and the
+ * places picked last while the bar is focused but empty.
  *
+ * @param recents Where picked places are remembered, shared by every search bar.
  * @param debounceMs How long to wait after typing; tests pass 0.
  */
 class MapSearchViewModel(
     private val places: PlaceSearch,
+    private val recents: RecentSearchStore,
     private val debounceMs: Long = SEARCH_DEBOUNCE_MS,
 ) : ViewModel() {
     var query by mutableStateOf("")
@@ -43,10 +48,32 @@ class MapSearchViewModel(
     var status by mutableStateOf(SearchStatus.IDLE)
         private set
 
+    /** The places picked last, newest first. */
+    var recentSearches by mutableStateOf<List<PlaceSuggestion>>(emptyList())
+        private set
+
+    private var hasFocus by mutableStateOf(false)
+
     private var job: Job? = null
 
     /** Whether there's a search for Back to clear. */
     val isActive get() = query.isNotEmpty()
+
+    /** Whether the bar shows the recent places: it's focused, nothing is typed yet, and there are some. */
+    val showsRecents get() = hasFocus && query.isBlank() && recentSearches.isNotEmpty()
+
+    /**
+     * Follows the bar's focus. Focusing reloads the recent places, since the other search bar or a
+     * sign-out may have changed them.
+     */
+    fun setFocused(focused: Boolean) {
+        hasFocus = focused
+        if (!focused) return
+        viewModelScope.launch {
+            // an unreadable store keeps the list as it was
+            recentSearches = try { recents.recent() } catch (e: IOException) { recentSearches }
+        }
+    }
 
     /** Updates the text and, once it's long enough, searches after a short pause. */
     fun changeQuery(text: String) {
@@ -80,12 +107,18 @@ class MapSearchViewModel(
         suggestions = emptyList()
         status = SearchStatus.LOADING
         job = viewModelScope.launch {
-            try {
-                val place = places.details(suggestion.placeId)
-                status = SearchStatus.IDLE
-                onPicked(place)
+            val place = try {
+                places.details(suggestion.placeId)
             } catch (e: IOException) {
+                null
+            }
+            if (place == null) {
                 status = SearchStatus.FAILED
+            } else {
+                status = SearchStatus.IDLE
+                recentSearches = withRecent(recentSearches, suggestion)
+                onPicked(place)
+                remember(suggestion)
             }
         }
     }
@@ -96,6 +129,14 @@ class MapSearchViewModel(
         query = ""
         suggestions = emptyList()
         status = SearchStatus.IDLE
+    }
+
+    // remembering is a nicety, so a failed write leaves the pick working
+    private suspend fun remember(suggestion: PlaceSuggestion) {
+        try {
+            recents.add(suggestion)
+        } catch (ignored: IOException) {
+        }
     }
 
     private suspend fun search() {

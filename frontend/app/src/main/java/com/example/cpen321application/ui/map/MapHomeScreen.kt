@@ -62,6 +62,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.cpen321application.R
 import com.example.cpen321application.data.BackendApi
+import com.example.cpen321application.data.DataStoreRecentSearchStore
 import com.example.cpen321application.data.DataStoreSessionStore
 import com.example.cpen321application.data.GooglePlaceSearch
 import com.example.cpen321application.data.LOCATION_PERMISSIONS
@@ -113,11 +114,12 @@ fun MapHomeScreen(
 ) {
     val context = LocalContext.current.applicationContext
     val places = remember { GooglePlaceSearch(context) }
+    val recents = remember { DataStoreRecentSearchStore(context) }
     val models = MapModels(
-        search = viewModel { MapSearchViewModel(places) },
+        search = viewModel { MapSearchViewModel(places, recents) },
         spots = viewModel { ParkingSpotsViewModel(BackendApi, places, DataStoreSessionStore(context)) },
         planner = viewModel { PlanningViewModel(BackendApi, BackendApi, DataStoreSessionStore(context)) },
-        planningSearch = viewModel(key = "planning-search") { MapSearchViewModel(places) },
+        planningSearch = viewModel(key = "planning-search") { MapSearchViewModel(places, recents) },
     )
     var planning by rememberSaveable { mutableStateOf(false) }
 

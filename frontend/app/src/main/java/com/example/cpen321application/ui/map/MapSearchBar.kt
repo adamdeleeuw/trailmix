@@ -35,22 +35,31 @@ import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.example.cpen321application.R
 import com.example.cpen321application.data.PlaceSuggestion
 
 private val BAR_SHAPE = CircleShape
 private val RESULTS_SHAPE = RoundedCornerShape(20.dp)
 private val SUGGESTIONS_MAX_HEIGHT = 320.dp
 
+/** The heading over the places picked last. */
+const val RECENT_SEARCHES = "Recent"
+
 /**
  * Floating search pill over the map, styled with a crisp paper/carbon surface,
  * hairline border, and quiet shadow so it rests cleanly above cartography.
+ * Focusing it before typing lists the places picked last.
  */
 @Composable
 fun MapSearchBar(
@@ -70,7 +79,7 @@ fun MapSearchBar(
             TextField(
                 value = search.query,
                 onValueChange = search::changeQuery,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().onFocusChanged { search.setFocused(it.isFocused) },
                 placeholder = {
                     Text(
                         "Search for a place",
@@ -119,11 +128,14 @@ fun MapSearchBar(
     }
 }
 
-// the list under the bar: suggestions, a spinner, "No places found", or the connection error with Retry
+// the list under the bar: the recent places before typing, suggestions, a spinner, "No places found", or the
+// connection error with Retry
 @Composable
 private fun SearchResults(search: MapSearchViewModel, onPick: (PlaceSuggestion) -> Unit) {
     when (search.status) {
-        SearchStatus.IDLE -> Unit
+        SearchStatus.IDLE -> if (search.showsRecents) {
+            SuggestionList(search.recentSearches, painterResource(R.drawable.ic_nav_history), RECENT_SEARCHES, onPick)
+        }
         SearchStatus.LOADING -> LinearProgressIndicator(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
             color = MaterialTheme.colorScheme.primary,
@@ -141,30 +153,52 @@ private fun SearchResults(search: MapSearchViewModel, onPick: (PlaceSuggestion) 
             )
             TextButton(onClick = search::retry) { Text("Retry") }
         }
-        SearchStatus.RESULTS -> Surface(
-            shape = RESULTS_SHAPE,
-            color = MaterialTheme.colorScheme.surface,
-            shadowElevation = 6.dp,
-            border = BorderStroke(Dp.Hairline, MaterialTheme.colorScheme.outlineVariant),
-        ) {
-            LazyColumn(Modifier.heightIn(max = SUGGESTIONS_MAX_HEIGHT)) {
-                itemsIndexed(search.suggestions, key = { _, it -> it.placeId }) { index, suggestion ->
-                    if (index > 0) {
-                        HorizontalDivider(
-                            modifier = Modifier.padding(start = 58.dp),
-                            thickness = Dp.Hairline,
-                            color = MaterialTheme.colorScheme.outlineVariant,
-                        )
-                    }
-                    SuggestionRow(suggestion) { onPick(suggestion) }
+        SearchStatus.RESULTS ->
+            SuggestionList(search.suggestions, rememberVectorPainter(Icons.Filled.Place), onPick = onPick)
+    }
+}
+
+// a card of places, each with [icon], under an optional small heading
+@Composable
+private fun SuggestionList(
+    suggestions: List<PlaceSuggestion>,
+    icon: Painter,
+    heading: String? = null,
+    onPick: (PlaceSuggestion) -> Unit,
+) {
+    Surface(
+        shape = RESULTS_SHAPE,
+        color = MaterialTheme.colorScheme.surface,
+        shadowElevation = 6.dp,
+        border = BorderStroke(Dp.Hairline, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        LazyColumn(Modifier.heightIn(max = SUGGESTIONS_MAX_HEIGHT)) {
+            heading?.let {
+                item(key = "heading") {
+                    Text(
+                        it,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 16.dp, top = 12.dp, end = 16.dp),
+                    )
                 }
+            }
+            itemsIndexed(suggestions, key = { _, it -> it.placeId }) { index, suggestion ->
+                if (index > 0) {
+                    HorizontalDivider(
+                        modifier = Modifier.padding(start = 58.dp),
+                        thickness = Dp.Hairline,
+                        color = MaterialTheme.colorScheme.outlineVariant,
+                    )
+                }
+                SuggestionRow(suggestion, icon) { onPick(suggestion) }
             }
         }
     }
 }
 
 @Composable
-private fun SuggestionRow(suggestion: PlaceSuggestion, onClick: () -> Unit) {
+private fun SuggestionRow(suggestion: PlaceSuggestion, icon: Painter, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -180,7 +214,7 @@ private fun SuggestionRow(suggestion: PlaceSuggestion, onClick: () -> Unit) {
             contentAlignment = Alignment.Center,
         ) {
             Icon(
-                Icons.Filled.Place,
+                icon,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(17.dp),

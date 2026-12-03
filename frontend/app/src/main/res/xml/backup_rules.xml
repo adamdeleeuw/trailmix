@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Android 11 and lower. The session token never leaves the device. -->
+<!-- Android 11 and lower. The session token and recent searches never leave the device. -->
 <full-backup-content>
     <exclude domain="file" path="datastore/session.preferences_pb" />
+    <exclude domain="file" path="datastore/recent_searches.preferences_pb" />
 </full-backup-content>
