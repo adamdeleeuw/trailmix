@@ -71,7 +71,7 @@ export function routeIdForTrip(network: TranslinkStatic, tripId: string | null):
   let high = network.tripRanges.length - 1;
   while (low <= high) {
     const middle = Math.floor((low + high) / 2);
-    const range = network.tripRanges[middle];
+    const range = network.tripRanges.at(middle);
     if (range === undefined) return null;
     if (id < range.first) high = middle - 1;
     else if (id > range.last) low = middle + 1;

@@ -97,7 +97,7 @@ export function matchLine(line: TransitLine, network: TranslinkStatic): LineMatc
   let bestScore = Infinity;
   for (const route of candidateRoutes(line, network)) {
     for (const directionId of [0, 1] as const) {
-      const stopIds = route.stopsByDirection[directionId];
+      const stopIds = route.stopsByDirection.at(directionId) ?? [];
       const boarding = findStop(stopIds, network, line.departureStopLocation, line.departureStop);
       if (boarding === null) continue;
       // the stops are in travel order, so in the direction the rider goes the alighting stop comes after the boarding one

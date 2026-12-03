@@ -9,7 +9,6 @@ import { alertEntity, feedBytes } from '../helpers/gtfs-rt';
 import { bus99Feed, bus99Line, busThenWalkLegs, detourFeed } from '../helpers/live';
 
 const network = translinkStatic();
-const fixture = (name: string) => decodeFeed(readFileSync(path.join(__dirname, '..', 'fixtures', 'translink', name)));
 
 const ok = (feed: Feed, fetchedAt: number): FeedState => ({ status: 'ok', feed, fetchedAt });
 const failed = (status: FeedState['status'], fetchedAt: number): FeedState => ({ status, feed: null, fetchedAt });
@@ -21,8 +20,8 @@ const WALK: Leg = {
 
 describe('buildLiveUpdate with TransLink\'s saved feeds', () => {
   // the saved feeds' run 15456173 of the 025, which left Willingdon Ave @ Goard Way 51 s early
-  const tripUpdates = fixture('gtfsrealtime.pb');
-  const alerts = fixture('gtfsalerts.pb');
+  const tripUpdates = decodeFeed(readFileSync(path.join(__dirname, '..', 'fixtures', 'translink', 'gtfsrealtime.pb')));
+  const alerts = decodeFeed(readFileSync(path.join(__dirname, '..', 'fixtures', 'translink', 'gtfsalerts.pb')));
   const now = (tripUpdates.timestamp ?? 0) * 1000;
   const plannedDepart = new Date((1_794_986_756 + 51) * 1000);
   const bus25: TransitLine = {

@@ -172,13 +172,11 @@ describe('decodeFeed', () => {
 // decoder to what TransLink actually sends: most runs give only a trip_id, not a route_id, many delays are negative,
 // and alerts name SkyTrain platforms by stop.
 describe('decodeFeed with TransLink\'s saved feeds', () => {
-  const fixture = (name: string) => readFileSync(path.join(__dirname, '..', 'fixtures', 'translink', name));
-
   // Input: the saved trip updates feed
   // Expected: its header timestamp, all 1,021 runs with unique ids and no alerts, a run with only a trip_id decoded
   //           exactly, and every stop's predicted time within a few hours of the feed's
   test('decodes the saved trip updates feed', () => {
-    const feed = decodeFeed(fixture('gtfsrealtime.pb'));
+    const feed = decodeFeed(readFileSync(path.join(__dirname, '..', 'fixtures', 'translink', 'gtfsrealtime.pb')));
     const runs = feed.entities.map((entity) => entity.tripUpdate);
 
     expect(feed.timestamp).toBe(1_794_995_986);
@@ -213,7 +211,7 @@ describe('decodeFeed with TransLink\'s saved feeds', () => {
   // Expected: its header timestamp, all 213 alerts with headers and selectors, and the Expo Line and 9 Boundary
   //           alerts decoded with their effects, periods and selectors
   test('decodes the saved alerts feed', () => {
-    const feed = decodeFeed(fixture('gtfsalerts.pb'));
+    const feed = decodeFeed(readFileSync(path.join(__dirname, '..', 'fixtures', 'translink', 'gtfsalerts.pb')));
     const byId = new Map(feed.entities.map((entity) => [entity.id, entity.alert]));
 
     expect(feed.timestamp).toBe(1_794_995_959);

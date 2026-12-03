@@ -183,7 +183,7 @@ function placesCacheKey(center: PlannerPlace, radiusMeters: number): string {
 
 async function fetchNearbyStations(center: PlannerPlace, radiusMeters: number): Promise<BikeStation[]> {
   const apiKey = env.googlePlacesApiKey;
-  if (apiKey === undefined) throw new Error('GOOGLE_PLACES_API_KEY is not configured');
+  if (!apiKey) throw new Error('GOOGLE_PLACES_API_KEY is not configured');
 
   const response = await fetch(GOOGLE_PLACES_URL, {
     method: 'POST',
@@ -224,7 +224,7 @@ function cachedNearbyStations(center: PlannerPlace, radiusMeters: number): Promi
     const [oldestKey] = placesCache.keys(); // a Map iterates in insertion order, so the first key is the oldest
     if (oldestKey !== undefined) placesCache.delete(oldestKey);
   }
-  void result.catch(() => {
+  result.catch(() => {
     if (placesCache.get(key)?.result === result) placesCache.delete(key);
   });
   return result;

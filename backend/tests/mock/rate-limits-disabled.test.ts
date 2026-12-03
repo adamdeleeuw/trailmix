@@ -114,7 +114,7 @@ describe('Mocked: RATE_LIMITS_DISABLED', () => {
       const codes = await statuses(ADDRESS_LIMIT + 1, () => unknownApiPath(server));
 
       expect(codes.slice(0, ADDRESS_LIMIT)).not.toContain(429);
-      expect(codes[ADDRESS_LIMIT]).toBe(429);
+      expect(codes.at(ADDRESS_LIMIT)).toBe(429);
     });
   });
 });

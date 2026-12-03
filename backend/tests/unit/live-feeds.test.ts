@@ -15,9 +15,9 @@ describe('LiveFeedPoller', () => {
     clock = new FakeClock();
     calls = [];
     answer = () => ({ status: 'ok', feed: feed(Math.floor(clock.time / 1000)) });
-    poller = new LiveFeedPoller(clock.deps(async (kind) => {
+    poller = new LiveFeedPoller(clock.deps((kind) => {
       calls.push(kind);
-      return answer(kind);
+      return new Promise((resolve) => { resolve(answer(kind)); }); // a throwing answer rejects, as the real fetchFeed fails
     }));
   });
 

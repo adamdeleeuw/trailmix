@@ -53,7 +53,7 @@ async function activeBusTrip() {
 function translink(departAt: Date, overrides: { tripUpdates?: () => FakeAnswer; alerts?: () => FakeAnswer } = {}) {
   const now = () => Math.floor(Date.now() / 1000);
   return fakeTranslink((kind) => {
-    const override = overrides[kind];
+    const override = kind === 'tripUpdates' ? overrides.tripUpdates : overrides.alerts;
     if (override !== undefined) return override();
     return kind === 'tripUpdates' ? bus99Feed(now(), departAt, DELAY) : detourFeed(now(), now() + 7200);
   });

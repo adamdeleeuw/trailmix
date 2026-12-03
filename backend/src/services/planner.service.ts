@@ -1068,7 +1068,9 @@ export function plainStops(routes: readonly RouteDetail[], side: 'BOARD' | 'ALIG
     const location = side === 'BOARD'
       ? line?.departureStopLocation ?? { lat: step.from.lat, lng: step.from.lng }
       : line?.arrivalStopLocation ?? { lat: step.to.lat, lng: step.to.lng };
-    const name = (side === 'BOARD' ? line?.departureStop || step.from.label : line?.arrivalStop || step.to.label) || 'Transit stop';
+    const stopName = side === 'BOARD' ? line?.departureStop : line?.arrivalStop;
+    const stepLabel = side === 'BOARD' ? step.from.label : step.to.label;
+    const name = [stopName, stepLabel].find(Boolean) ?? 'Transit stop'; // Google leaves some stop names empty, so '' falls through too
     return [{
       station: { id: stopId(location.lat, location.lng), name, lat: location.lat, lng: location.lng, source: 'TRANSIT_ROUTE' as const },
       routeIndex,
@@ -1086,8 +1088,8 @@ export function plainSegment(route: RouteDetail, from: number | null, to: number
   const first = from ?? 0;
   const last = to ?? route.steps.length - 1;
   const steps = route.steps.slice(first, last + 1);
-  const startAt = Date.parse(from === null ? route.departAt : route.steps[from]?.departAt ?? '');
-  const endAt = Date.parse(to === null ? route.arriveAt : route.steps[to]?.arriveAt ?? '');
+  const startAt = Date.parse(from === null ? route.departAt : route.steps.at(from)?.departAt ?? '');
+  const endAt = Date.parse(to === null ? route.arriveAt : route.steps.at(to)?.arriveAt ?? '');
   const timetabled = !Number.isNaN(startAt) && !Number.isNaN(endAt) && endAt >= startAt;
   return {
     originIndex: 0,
@@ -1293,7 +1295,7 @@ async function planTransitOnly(context: PlanContext): Promise<RouteOption[]> {
     transfers: option.transfers,
     walkSeconds: option.legs.filter((leg) => leg.mode === 'WALK').reduce((total, leg) => total + leg.durationSeconds, 0),
   })));
-  return offered.map((option, index) => ({ ...option, label: labels[index] ?? 'ALTERNATIVE' }));
+  return offered.map((option, index) => ({ ...option, label: labels.at(index) ?? 'ALTERNATIVE' }));
 }
 
 /** Screens every mode and kind of trip the request allows, then details the up to three it picks. */
@@ -1341,7 +1343,7 @@ async function planMixed(
   const attempted = new Set(initialPicks.map((candidate) => candidate.spotId));
 
   for (const [index, picked] of initialPicks.entries()) {
-    const detail = initialDetails[index];
+    const detail = initialDetails.at(index);
     if (detail !== null && detail !== undefined && detail.option.lateByMinutes === 0) {
       selected.push(detail);
       continue;
