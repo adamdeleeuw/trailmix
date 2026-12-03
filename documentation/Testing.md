@@ -39,6 +39,8 @@
 | 2026-12-02        | 2.1.1, 2.1.4, 4.1, 4.2 | Brought the spec up to the code on `main`: removed `planning-modes.test.ts`, which the review deleted, from 2.1.1; added PR #108's four cancellation tests to the 2.1.4 table and fixed its line links that had moved; cited Plan Multimodal Trip's failure scenarios by their current numbers (5a, 5b); and said the timetabled test's clock is now in 2037. In 4.1, every `e2e/` class resets the account, the shared-support sentence counts three classes, and `TripProgressParsingTest` and `CancelledTripSummaryTest` are listed. The Bike rows in 4.2 also accept the bike-aboard rows |
 | 2026-12-02        | 2.1.1, 2.1.4 | The per-address hourly and per-user daily plan limits can be raised in `backend/.env` (`PLAN_HOURLY_LIMIT_PER_ADDRESS`, `PLAN_DAILY_LIMIT_PER_USER`) for testing days. Added API tests that both follow the environment and that an invalid value stops the backend from starting, and fixed the plan-limit line links that moved |
 | 2026-12-02        | 2.1.4 | Updated the line links into `gtfs-rt-decoder.test.ts` and `live-updates.test.ts`, which moved when their fixture helper was inlined to fix a Codacy issue |
+| 2026-12-03        | 2.1.2, 2.2, 2.3, 2.4, 2.5, 2.6, 3.1, 3.2 | Final back-end run for CP3 on the last code commit on `main` (#115). Updated the commit, the coverage and its HTML report screenshots, and listed every line and branch the API tests don't reach, including the live update, bicycle and encryption files added since CP2, with the unit tests that run them. Replaced the NFR logs with this run's, including NFR 3's first log, and fixed its line link |
+| 2026-12-03        | 4.1, 4.2 | CP3 front-end end-to-end run of all 38 tests on the API 37 emulator against a local backend, with each use case's results. 35 passed, `locationOffShowsChooseStartPoint` failed once and passed on a rerun, `aSearchWithNoConnectionOffersRetry` failed in both runs (cause not known yet), and `accountWithoutTripsSaysNoTripsYet` was skipped as designed. The run steps now say to point `API_BASE_URL` at the local backend and to start it before the script |
 
 ---
 
@@ -106,11 +108,9 @@ The vehicle list endpoints have no mocked group. Their data is `backend/src/data
 
 #### 2.1.2. Commit Hash Where Tests Run
 
-<!-- TODO (CP3): rerun the back-end tests on the final main commit, then replace the commit and paragraph below, the screenshots in 2.2 to 2.5, the percentages in 2.5, the gaps in 2.6 (the new LiveUpdates and bicycle files aren't listed yet), and the NFR logs in 3.2 -->
+`ea7b86ea53bba9f26f45627185f4069d421eac2b`
 
-`4af7b0632009b09bca8502b04ef34cc77fee5e7a`
-
-This is the last commit on `main` that changes code, with the Planner (#72), Planning and Trip Preview (#73), the trip lifecycle (#74), and the Codacy fixes and Planner tests (#82). The Planner pruning and transit alternatives (#86) were tested on branch `planner-pruning-86`, and the coverage numbers in 2.5 and the NFR log in 3.2 come from that run; this commit and the coverage screenshots will move to the merge commit once #86 merges.
+This is the last commit on `main` that changes code, the merge of the Codacy fixes (#115). The GitHub Actions run in 2.2 ran on it. The coverage in 2.3 to 2.6 and the NFR logs in 3.2 come from a local run on 2026-12-03 (Windows, Node 22.21.0) at `5085fa1`, which only changes documentation and the README after it.
 
 #### 2.1.3. Explanation on How to Run the Tests
 
@@ -589,7 +589,7 @@ Each run posts a coverage table for all three runs on its summary page and uploa
 
 ### 2.3. Jest Coverage Report Screenshots With Mocks
 
-Each screenshot in 2.3 to 2.5 is the per-file table the run script prints after that run (see 2.1.3).
+Each screenshot in 2.3 to 2.5 is that run's HTML coverage report (`backend/coverage/mock/index.html`, `backend/coverage/no-mock/index.html` and `backend/coverage/interface/index.html`), whose heading names the run (see 2.1.3).
 
 ![Jest coverage report for tests/mock/](images/backend-coverage-mock.png)
 
@@ -601,33 +601,70 @@ Each screenshot in 2.3 to 2.5 is the per-file table the run script prints after 
 
 ![Jest coverage report for tests/mock/ and tests/no-mock/ together](images/backend-coverage-combined.png)
 
-The combined run covers 97.05% of statements, 90.13% of branches, 96.65% of functions and 97.74% of lines. Every file below 100% is listed in 2.6, with the reason API tests can't reach its lines, or the Planner branches they don't exercise yet.
+The mocked run has 136 tests and the unmocked run 138 (1 skipped, see 2.1.3), all passing. The combined run covers 92.83% of statements, 82.07% of branches, 95.03% of functions and 95.27% of lines. Every file below 100% is listed in 2.6, with the lines the API tests don't run and why, and 2.6.1 lists the branches they don't exercise.
 
 ### 2.6. Lines API Tests Can't Reach
 
-The combined run covers 100% of the statements, branches, functions, and lines in every file issues #7, #9, #10, #11, #71 and #74, and the trip history feature (PR #20) add or change, except for the lines below. Issue #71's files (`parking-spot.service.ts`, `parking-spots.controller.ts`, `parking-spot.validation.ts`, and its changes to `users.route.ts`) and issue #74's files (`trip.model.ts`, `trip.service.ts`, `trips.controller.ts`, `trip.validation.ts` and `common.validation.ts`) have no gaps. API tests build the app with `createApp()` and never start the server process.
+The combined run covers every line of every back-end file except the lines below. Some of them the API can't reach at all, and the rest it could reach, but only with a Google or TransLink response, a profile or a volume of requests that no API test sends. Where the unit tests in `backend/tests/unit/` run a line, the reason says so. API tests build the app with `createApp()` and never start the server process.
 
 | **File** | **Lines** | **Reason** |
 | -------- | --------- | ---------- |
-| `backend/src/index.ts` | 1–31 | The process entry point: it checks the environment, connects to MongoDB, calls `listen`, and handles SIGINT/SIGTERM. Tests import `createApp()` instead of starting the server, and the test helper connects to the database itself. |
+| `backend/src/index.ts` | 1–35 | The process entry point: it checks the environment, loads the data key, connects to MongoDB, calls `listen`, and closes the server on SIGINT/SIGTERM. Tests import `createApp()` instead of starting the server, and the test helper connects to the database itself. |
 | `backend/src/config/env.ts` | 20 | Rejecting an invalid `PORT`. This runs once when the module is first loaded, and tests can't change the environment before that. |
 | `backend/src/config/env.ts` | 26 | Throwing when a required variable is missing. The test setup always provides `GOOGLE_BACKEND_CLIENT_ID` and `GOOGLE_ROUTES_API_KEY`, and `MONGODB_URI` is only read at startup. |
-| `backend/src/config/env.ts` | 37, 50–51 | The `mongodbUri` getter and `assertEnv()`, which only `index.ts` calls. |
-| `backend/src/middleware/error-handler.middleware.ts` | 18–19 | Handing the error to Express when the response has already started. Every route sends its response in a single call after all of its work succeeds, so no request can fail after headers have gone out. |
-| `backend/src/services/planner.core.ts` | 301 | The schedule estimate used when a transit route has no departure or arrival time. Every route details request the Planner sends includes a time, so `computeRouteDetails` always returns both. |
+| `backend/src/config/env.ts` | 58, 96–97 | The `mongodbUri` getter and `assertEnv()`, which only `index.ts` calls. |
+| `backend/src/middleware/error-handler.middleware.ts` | 32–33 | Handing the error to Express when the response has already started. Every route sends its response in a single call after its work succeeds, except the live update stream, which catches its own errors once its headers have gone out (it ends the stream, and the app reconnects). |
+| `backend/src/middleware/rate-limit.middleware.ts` | 45–46 | Dropping finished rate-limit windows once 10,000 users or client addresses are tracked, so memory stays bounded. Reaching it would take 10,000 different users or addresses in one test. |
+| `backend/src/services/bc-time.ts` | 37 | The local date in a time zone outside B.C., used to check whether a parking spot without overnight parking would be parked past midnight. Every API test user's profile is in `America/Vancouver`. The unit tests (`bc-time.test.ts`) run it. |
+| `backend/src/services/bike-on-transit.ts` | 76 | An Expo or Millennium Line ride with a bike, in a known direction, that misses the rush-hour ban. No bicycle API test plans one. The unit tests (`bike-on-transit.test.ts`) run it. |
+| `backend/src/services/bike-station.service.ts` | 93, 96, 102 | Rejecting a station search with a bad cycling distance, candidate count or coordinates. The Planner passes its own configured values, which are checked at startup, and coordinates the controller has already validated. |
+| `backend/src/services/bike-station.service.ts` | 121 | Skipping a station with a missing ID or name or invalid coordinates. The API tests' stations all have valid fields: the seeded stations come from TransLink's schedule, and the stubbed transit routes' stops are complete. |
+| `backend/src/services/bike-station.service.ts` | 150, 154–171, 188–212, 266–267 | Asking Google Places for more stations when fewer than three were found near the cycling end of a trip, and reading its answer. The API tests run without `GOOGLE_PLACES_API_KEY`, so the lookup stops at the key check and the Planner keeps the stations it found (that path is covered). The unit tests (`bike-station.service.test.ts`) stub Places and run these lines. |
+| `backend/src/services/bike-station.service.ts` | 224–225 | Dropping the oldest cached Places answer once more than 100 are cached. The API tests never reach Places (above). |
+| `backend/src/services/field-crypto.ts` | 46–53, 66–72 | Loading the data key at startup, and unwrapping it with Cloud KMS in production. Only `index.ts` and the one-time migration script call `loadDataKey()`, and tests use the local `DATA_KEY` from the test setup. The unit tests (`field-crypto.test.ts`) stub KMS and run these lines. |
+| `backend/src/services/gtfs-rt-decoder.ts` | 133, 137, 168–178, 185–186, 210, 222–223, 236, 248–249, 261, 272–274, 291, 309, 322 | Decoding parts of a GTFS-realtime feed that the API tests' fake TransLink feeds don't contain: long and overlong varints, 32- and 64-bit fields, truncated fields, and fields the app doesn't use. The fake feeds hold only the fields the app reads. The unit tests (`gtfs-rt-decoder.test.ts`) run all of these lines except 210, 261 and 291 (an unknown field in a stop time, an alert's active period, and a translation). |
+| `backend/src/services/live-feeds.ts` | 133–134 | Giving up waiting for TransLink's first answer after 8 s (the poll carries on). The fake TransLink answers at once. The unit tests (`live-feeds.test.ts`) run it. |
+| `backend/src/services/live-match.ts` | 55, 62–63, 83–85 | Matching a line that has no short name (like the Expo Line or SeaBus) by its name, and finding a stop by name for a trip saved before #87, which has no stop locations. The API tests' live trips ride the 99 and have stop locations. The unit tests (`live-match.test.ts`) run these lines. |
+| `backend/src/services/planner.core.ts` | 272–277 | Ranking two or more of Google's alternative transit routes against an **Arrive by** time. No API test plans with **Arrive by** and gets more than one timed alternative. The unit tests (`planner.core.test.ts`) run it. |
+| `backend/src/services/planner.core.ts` | 317 | `chooseRoute`, which only the unit tests call. The Planner calls `rankRoutes` directly. |
+| `backend/src/services/planner.core.ts` | 398 | The schedule estimate used when a transit route has no departure or arrival time. Every route details request the Planner sends includes a time, so Google always returns both. |
+| `backend/src/services/planner.service.ts` | 575–581 | Asking Google again for a later transit route when the first one leaves before the rider could cycle to it (or has already left). The stubbed transit routes in the bicycle API tests always leave late enough. No test runs it yet. |
+| `backend/src/services/planner.service.ts` | 1099 | Adding up step times for part of a transit route that has no timetable times. As for `planner.core.ts` line 398, Google always returns the times. |
 | `backend/src/services/route-legs.ts` | 181 | The last `else` when a short walk is merged into a leg next to it. Back-to-back walks are grouped into one first, so a short walk always has a non-walking leg on at least one side. |
+| `backend/src/services/translink-api.ts` | 108–109, 112–113 | A TransLink download that fails while its body is read, and a feed over the size limit. The fake TransLink always sends a small, complete body. |
+| `backend/src/services/translink-static.ts` | 80 | A TransLink trip ID that isn't in the bundled schedule (an added run, or a newer schedule). The fake feeds use trip IDs from the schedule. The unit tests (`live-match.test.ts`) run it. |
 
-#### 2.6.1. Planner Branches Not Covered (issue #72)
+#### 2.6.1. Branches Not Covered
 
-The API tests run every line and function of the Planner's files except the two lines above. The branches below are the only parts the tests don't exercise:
+These are the branches the API tests don't exercise, in the files that have any. Most belong to the lines in 2.6, and the rest are fallbacks for values the API always provides.
 
 | **File** | **Branches** | **What isn't exercised** |
 | -------- | ------------ | ------------------------ |
+| `backend/src/services/planner.service.ts` | 70 | 44 are in the bicycle Planner (#88), in `getDetailedBicycleCandidate`, `getDetailedBikeAboardCandidate` and `screenBicycleCandidates`: Google returning no usable route for one part of a bike trip, the later transit route in 2.6, and fallbacks for missing optional fields. The rest are tie-breakers in the ranking comparators (two routes with the same cost, time or score), and checks that can't fail through the API, like an empty departure time or a chain without a spot. |
+| `backend/src/services/bike-station.service.ts` | 58 | 41 are in the Google Places lookup and its checks of each field of a place (2.6). The rest are searches and stations the API can't send (2.6), and ties when nearby stations are merged. |
+| `backend/src/services/gtfs-rt-decoder.ts` | 49 | Feed contents the fake TransLink feeds don't have (2.6). |
+| `backend/src/services/planner.core.ts` | 44 | Comparing alternatives against an **Arrive by** time and `chooseRoute` (2.6). Bike trip schedules (13) with an **Arrive by** time too early to make, or a transit route without times. A chain through a spot with no cost or a daily rate, a chain that would leave in the past or walk too far, an origin equal to the destination, and comparator tie-breakers. A tie between two alternative routes and a later spot with a better lower bound than the first are covered by the unit tests in `planner.core.test.ts`. |
+| `backend/src/services/live-match.ts` | 44 | Lines without a short name and stops found by name (2.6), and the fallbacks in alert matching and arrival prediction for feed fields the fake feeds don't send. |
 | `backend/src/services/route-legs.ts` | 39 | Errors for a malformed encoded polyline, choosing a leg's start and end labels when its step has no useful label, and joining two polylines that don't meet at the same point. |
 | `backend/src/services/planner.google.service.ts` | 33 | A matrix response that isn't a list or has malformed elements, invalid timestamps, and the fallbacks for optional fields Google always sends in the tests (line names, colours, stop details, distances and step times). |
-| `backend/src/services/planner.service.ts` | 15 | Tie-breakers in the ranking comparators (two routes with the same cost, time or score), and checks that can't fail through the API, like an empty departure time or a chain without a spot. |
-| `backend/src/services/planner.core.ts` | 11 | A chain through a spot with no cost or a daily rate, a chain that would leave in the past or walk too far, an origin equal to the destination, and the same comparator tie-breakers. The two added for issue #86, a tie between two alternative routes and a later spot with a better lower bound than the first, are covered by the unit tests in `planner.core.test.ts`. |
+| `backend/src/services/live-updates.service.ts` | 17 | A feed without its own timestamp, alert periods without a start or that end, alerts without text, and combinations of missing or stale feeds that no API test sends when an update is built. |
+| `backend/src/services/field-crypto.ts` | 10 | Loading the key at startup and in production (2.6), a data key that isn't 32 bytes, and a stored value sealed with an unknown key version. |
+| `backend/src/services/bike-on-transit.ts` | 9 | Headsigns that name both directions or neither, rides without times or longer than a day, and the ride in 2.6. |
+| `backend/src/services/translink-api.ts` | 7 | Redacting the key from an error message, a `Retry-After` header on a refused request, a failure that isn't an `Error`, and the body failures in 2.6. |
+| `backend/src/config/env.ts` | 6 | The `PORT` default and checks and a missing required variable (2.6), and a `GOOGLE_PLACES_API_KEY` that is set but blank. |
+| `backend/src/middleware/rate-limit.middleware.ts` | 4 | The cleanup in 2.6, and a request with no client address, which Express always sets for a real connection. |
+| `backend/src/controllers/trips.controller.ts` | 3 | The live update stream's heartbeat or next check after the app has disconnected, and a stream failure that isn't an `Error`. |
+| `backend/src/index.ts` | 2 | The entry point (2.6). |
+| `backend/src/services/encryption-migration.service.ts` | 2 | A user without a parking spot list and a trip without `updatedAt`. Every document the migration tests store has both. |
+| `backend/src/services/live-feeds.ts` | 2 | A feed with no state yet when a request reads it, which only happens when TransLink's first answer takes longer than 8 s (2.6). |
+| `backend/src/services/translink-static.ts` | 2 | A trip ID that isn't a number, and the line in 2.6. |
+| `backend/src/services/bc-time.ts` | 1 | The time zone in 2.6. |
+| `backend/src/middleware/error-handler.middleware.ts` | 1 | The response that has already started (2.6). |
+| `backend/src/services/parking-spot.service.ts` | 1 | An update that returns no parking spot list, which MongoDB always returns. |
+| `backend/src/services/plan-quota.service.ts` | 1 | A database error other than the duplicate key that two first requests of the day cause together. |
 | `backend/src/services/planner.constants.ts` | 1 | An adult monthly pass with no zones saved. The questionnaire rejects that fare type without zones, so the API can't reach it. |
+| `backend/src/services/trip.service.ts` | 1 | Cancellation progress sent for a trip that isn't in the status the change starts from. The API tests only send progress for active trips. |
+| `backend/src/services/user.service.ts` | 1 | An upsert that returns no user, which MongoDB never does. |
 
 ---
 
@@ -639,9 +676,9 @@ The API tests run every line and function of the Planner's files except the two 
 | ------------------------------ | ------------------- |
 | **NFR 1: Planning Response Time** (95% of plans within 4 s) | [`backend/tests/nfr/planner.response-time.test.ts#L95`](../backend/tests/nfr/planner.response-time.test.ts#L95) |
 | **Planner under load** (issue #89: no `500`s with the limits on) | [`backend/tests/nfr/planner.load.test.ts#L36`](../backend/tests/nfr/planner.load.test.ts#L36) |
-| **NFR 3: Live Update Latency** (a TransLink change reaches the app within 60 s) | [`backend/tests/nfr/live-updates.latency.test.ts#L94`](../backend/tests/nfr/live-updates.latency.test.ts#L94) |
+| **NFR 3: Live Update Latency** (a TransLink change reaches the app within 60 s) | [`backend/tests/nfr/live-updates.latency.test.ts#L97`](../backend/tests/nfr/live-updates.latency.test.ts#L97) |
 
-Run them from the repository root with `./scripts/run-backend-nfr-tests.sh` (macOS / Linux) or `.\scripts\run-backend-nfr-tests.ps1` (Windows), with Docker running: like the interface script, it starts the test MongoDB unless `MONGODB_TEST_URI` is set. The GitHub Actions `test` job runs the same script on every push and pull request (2.2).
+Run them from the repository root with `./scripts/run-backend-nfr-tests.sh` (macOS / Linux) or `.\scripts\run-backend-nfr-tests.ps1` (Windows), with Docker running: like the interface script, it starts the test MongoDB unless `MONGODB_TEST_URI` is set. The GitHub Actions `test` job runs the same script on every push and pull request (2.2). The script shows NFR 3's results, but Jest only prints the two Planner tests' `console.log` lines with `--verbose`, so the logs in 3.2 come from `npm test -- tests/nfr/ --coverage=false --verbose --runInBand` in `backend/`, which also runs the three tests one at a time so their timings don't compete.
 
 NFR 3 is the second automated NFR test, in place of the Security test planned at CP2. NFR 2 (Security) is checked by the API tests instead: the unmocked group of every endpoint that needs a session sends a request without a valid one and expects `401`, and the trip and parking spot groups expect `404` for another user's trip or spot. Its HTTPS part is the Caddy deployment, which tests that build the app with `createApp()` don't reach.
 
@@ -650,31 +687,30 @@ NFR 3 is the second automated NFR test, in place of the Security test planned at
 - **Planning Response Time**
 
   - **Verification:** The test signs in a user with a car, a gas price, a transit fare and three saved parking spots between UBC and Waterfront Station, then sends 20 authenticated `POST /api/routes/plan` requests from UBC to Waterfront with Drive and Transit allowed. It replaces Google Routes with a stub that waits the latencies in [`backend/tests/fixtures/planner-google-latencies.json`](../backend/tests/fixtures/planner-google-latencies.json) (35 ms for the driving matrix, 50 ms for each transit matrix and 40 ms for each route's details) before answering, and answers each matrix for the origins and destinations it was sent. Each plan therefore waits on three Google rounds in a row: the driving and direct transit matrices together, the transit matrix from the spots that survive pruning, and the route details. The timing covers the whole request through Express, the session check, MongoDB, and the Planner's candidate selection, scheduling, pricing and ranking, without depending on Google's speed or charging the API key. It measures each request with `performance.now()`, checks that every response is `200` with three routes, and passes only if the 95th percentile is at most 4,000 ms. The fixture latencies are far below real Google calls, so this measures the time the Planner itself adds, not Google's.
-  - **Log Output** (2026-11-17, Node 24.11.1, branch `planner-pruning-86`)
+  - **Log Output** (2026-12-03, Node 22.21.0, commit `5085fa1`, see 3.1). The test labels the last line the Planner logs, which is now its `Planner usage` summary rather than the `Planner screening` line.
     ```
-    Planner response times ms: 299.9, 200.5, 214.6, 199.7, 185.2, 186.0, 187.3, 186.2, 186.5, 186.9, 186.9, 186.3, 188.3, 182.4, 184.4, 186.5, 186.7, 186.5, 187.9, 185.4
-    Planner p95: 214.6 ms. Last plan's screening: Planner screening: 7 matrix elements for 3 spots, 1 pruned, wave 1 64 ms, wave 2 62 ms
-    Test Suites: 1 passed, 1 total
-    Tests:       1 passed, 1 total
+    Planner response times ms: 286.8, 193.7, 251.2, 201.1, 188.0, 204.1, 215.8, 187.3, 189.2, 199.1, 207.5, 198.0, 187.2, 198.6, 186.5, 186.5, 186.8, 188.3, 184.2, 202.1
+    Planner p95: 251.2 ms. Last plan's screening: Planner usage: modes DRIVE+TRANSIT, 3 Route Matrix calls (7 elements), 4 route-detail calls (0 reused), 3 options
     ```
-  - **Pruning tradeoff (issue #86):** The Planner logs one `Planner screening` line per plan, with the Route Matrix elements it priced, the spots it pruned and how long each round took. Before #86 a plan priced every candidate spot's transit, so with `n` spots it priced `2(n + 1)` elements in one round; now it prices `n + 2` in the first round and one more per surviving spot in the second, so it saves exactly one element per pruned spot. In the run above, pruning saved 1 of 8 elements per plan (12.5%). The cost is a second round trip: on the same stub, the code before #86 had a p95 of 135.9 ms, so pruning added about 79 ms in this run (57 ms in the 2026-11-15 run), roughly one extra transit matrix call plus run-to-run variation. With real Google latencies the extra round trip costs more, and the saving is only as large as the number of spots pruned, which is zero when every spot could still win. For a user with few saved spots the latency cost outweighs the saving in elements; the saving grows with the number of saved spots near the route, and planning stays well within the 4 s target either way. Asking for alternative transit routes adds no request and stays in the Essentials SKU, so it costs nothing extra.
+  - **Pruning tradeoff (issue #86):** The Planner logs one `Planner screening` line per plan, with the Route Matrix elements it priced, the spots it pruned and how long each round took. Before #86 a plan priced every candidate spot's transit, so with `n` spots it priced `2(n + 1)` elements in one round; now it prices `n + 2` in the first round and one more per surviving spot in the second, so it saves exactly one element per pruned spot. In the run above, each plan priced 7 elements for 3 spots instead of 8, so it pruned 1 spot and saved 1 of 8 elements (12.5%). The cost is a second round trip: on the same stub, the code before #86 had a p95 of 135.9 ms, and pruning added about 79 ms in the 2026-11-17 run (57 ms in the 2026-11-15 run), roughly one extra transit matrix call plus run-to-run variation. With real Google latencies the extra round trip costs more, and the saving is only as large as the number of spots pruned, which is zero when every spot could still win. For a user with few saved spots the latency cost outweighs the saving in elements; the saving grows with the number of saved spots near the route, and planning stays well within the 4 s target either way. Asking for alternative transit routes adds no request and stays in the Essentials SKU, so it costs nothing extra.
 
 - **Live Update Latency**
 
   - **Verification:** The test runs the real app, `GET /api/users/me/trips/:id/live/stream` endpoint, TransLink poller, request quota and test MongoDB, with only TransLink faked (by mocking `fetch`) and the poller and the stream's checks on a fake clock, so minutes of polling run in about a second. For each case it signs in a user, creates an active trip that rides the 99 and then walks, and opens the trip's stream once, as Navigation does. The fake TransLink then publishes a change: a new 300 s delay on the trip's run in one test, and a new alert on its line in the other. To measure the worst case rather than one lucky timing, each test publishes the change at 10 points in the poller's 30 s cycle (every 3 s), with the stream's 5 s checks 0, 1, 2.5 and 4 s out of step with the poller (another rider's trip started the polling earlier), which is 40 runs per test. Each run measures the time from TransLink publishing the change to the event that pushes it, and checks every event is `live: true`. The test prints the worst and mean latency over the 40 runs, and passes only if the worst is at most 60 s. The expected worst case is a change published just after a poll, fetched by the next poll and pushed at the stream's next check, about 30 + 5 s.
-  - **Log Output**
-    <!-- TODO: paste the output of ./scripts/run-backend-nfr-tests.sh (or .ps1) from the CP3 run here, with its date and commit -->
+  - **Log Output** (2026-12-03, Node 22.21.0, commit `5085fa1`, see 3.1). Both changes reach the app within 33.0 s at worst, against the 60 s target and the expected worst case of about 35 s.
     ```
-    NFR 3 delay: worst … s, mean … s over 40 phases
-    NFR 3 alert: worst … s, mean … s over 40 phases
+    NFR 3 delay: worst 32.999 s, mean 17.2 s over 40 phases
+    NFR 3 alert: worst 32.999 s, mean 17.2 s over 40 phases
     ```
 
 - **Planner under load (issue #89)**
 
   - **Verification:** One app instance serves 200 `POST /api/routes/plan` requests from 50 signed-in users on 50 client addresses, 4 each, with 20 in flight at a time. Google is stubbed at the fixture latencies above, and the all-users caps are raised in the environment, as an operator would for a load test, so the test measures the limits and the Google call cap under load rather than the caps. It logs requests per second, the median and 95th-percentile latency and the count of each status, and passes only if no request gets a `500`.
-  - **Log Output** (2026-11-18, branch `server-db-robust`)
+  - **Log Output** (2026-12-03, Node 22.21.0, commit `5085fa1`, see 3.1). Every plan succeeded. The throughput is lower than in the 2026-11-18 run on branch `server-db-robust` (70.9 per second, p95 430.7 ms), but the test only fails on a `500`, and the p95 stays far below NFR 1's 4 s.
     ```
-    Planner load: 200 plans in 2.8 s (70.9 per second); median 263.5 ms, p95 430.7 ms; statuses {"200":200}
+    Planner load: 200 plans in 4.3 s (46.7 per second); median 394.5 ms, p95 794.8 ms; statuses {"200":200}
+    Test Suites: 3 passed, 3 total
+    Tests:       4 passed, 4 total
     ```
 
 - **Backup restore drill (issue #89)**
@@ -690,7 +726,7 @@ NFR 3 is the second automated NFR test, in place of the Security test planned at
 
 ### 4.1. Location in Git of Front-end Test Suite:
 
-`frontend/app/src/androidTest/java/com/example/cpen321application/e2e/` (run on the Pixel 9 API 36 emulator against a local backend started with `npm run dev`, with `RATE_LIMITS_DISABLED=true`)
+`frontend/app/src/androidTest/java/com/example/cpen321application/e2e/` (run on the Pixel 9 emulator, API 37 for the run in 4.2, against a local backend started with `npm run dev`, with `RATE_LIMITS_DISABLED=true`)
 
 The end-to-end tests are [`PlanTripTest.kt`](../frontend/app/src/androidTest/java/com/example/cpen321application/e2e/PlanTripTest.kt) (4 tests), [`BicyclePlanTest.kt`](../frontend/app/src/androidTest/java/com/example/cpen321application/e2e/BicyclePlanTest.kt) (6 tests, #88), [`PlanningPreferencesTest.kt`](../frontend/app/src/androidTest/java/com/example/cpen321application/e2e/PlanningPreferencesTest.kt) (2 tests), [`TripLifecycleTest.kt`](../frontend/app/src/androidTest/java/com/example/cpen321application/e2e/TripLifecycleTest.kt) (6 tests), [`ParkingSpotTest.kt`](../frontend/app/src/androidTest/java/com/example/cpen321application/e2e/ParkingSpotTest.kt) (4 tests) and [`CommuteProfileTest.kt`](../frontend/app/src/androidTest/java/com/example/cpen321application/e2e/CommuteProfileTest.kt) (8 tests). The last three, [`SaveParkingSpotTest.kt`](../frontend/app/src/androidTest/java/com/example/cpen321application/e2e/SaveParkingSpotTest.kt) (3 tests), [`SearchPlacesTest.kt`](../frontend/app/src/androidTest/java/com/example/cpen321application/e2e/SearchPlacesTest.kt) (2 tests) and [`TripHistoryTest.kt`](../frontend/app/src/androidTest/java/com/example/cpen321application/e2e/TripHistoryTest.kt) (3 tests, #90) share `support/E2eSupport.kt`, which is outside `e2e/` because the run script treats the first class in every file there as a test class. They drive the app through Compose testing against the real backend, Google Places and Google Routes, with nothing mocked.
 
@@ -698,8 +734,8 @@ The end-to-end tests are [`PlanTripTest.kt`](../frontend/app/src/androidTest/jav
 
 **How to run them:**
 
-1. Start MongoDB (`docker compose up -d mongo`) and, in `backend/`, the backend with `npm run dev`. Set `RATE_LIMITS_DISABLED=true` and, if needed, a raised `PLAN_DAILY_CAP` in `backend/.env` first. The Docker backend doesn't work here: it runs in production mode, which ignores `RATE_LIMITS_DISABLED`.
-2. Start the Pixel 9 API 36 emulator, and install and open the debug app (`./scripts/run-frontend.sh` or `.\scripts\run-frontend.ps1`).
+1. Start MongoDB (`docker compose up -d mongo`) and, in `backend/`, the backend with `npm run dev`. Set `RATE_LIMITS_DISABLED=true` and, if needed, a raised `PLAN_DAILY_CAP` in `backend/.env` first. The Docker backend doesn't work here: it runs in production mode, which ignores `RATE_LIMITS_DISABLED`. Start this backend before the run script, which uses a backend already on port 3000 and only starts the Docker one when there is none.
+2. Set `API_BASE_URL=http://10.0.2.2:3000` in `frontend/local.properties`, so the app reaches the local backend (`10.0.2.2` is the emulator's name for the host). Start the Pixel 9 emulator, and install and open the debug app (`./scripts/run-frontend.sh` or `.\scripts\run-frontend.ps1`).
 3. Sign in with a dedicated test account that has finished the questionnaire, not a personal one: before each test, every class in `e2e/` deletes all of the account's parking spots, cancels any active trip, resets its planning preferences and adds a car if it has none. The emulator must run API 30 or later, since the no-connection tests turn airplane mode on (and off again afterwards).
 4. From the repository root, run `./scripts/run-frontend-e2e-tests.sh` (macOS / Linux) or `.\scripts\run-frontend-e2e-tests.ps1` (Windows), and press Enter when it asks whether you're signed in.
 
@@ -731,45 +767,88 @@ The test designs cover every use case of three features from Requirements_and_De
     | 5a. No route exists for any allowed mode. | Not automated yet: Google finds a route between any two places the search offers in Metro Vancouver. |
     | 5b. Google Routes can't be reached, even after one retry. | Not automated yet: causing it needs a mocked backend, and these tests use the real one. Any run where it happens fails in the wait in step 4. The mocked backend tests of `POST /api/routes/plan` check the `503` itself. |
 
-  <!-- TODO (CP3): replace this log with a run that includes locationOffShowsChooseStartPoint, noCarShowsTheProfileBanner and BicyclePlanTest -->
-  - **Test Logs:** The run of `scripts/run-frontend-e2e-tests.sh` on 2026-11-04, at commit `4af7b06`, on the Pixel 9 emulator (API 36). The Docker and Gradle build output is trimmed. Gradle's console only prints totals, so each test's result below comes from the run's JUnit report in `frontend/app/build/outputs/androidTest-results/connected/debug/`.
+  - **Test Logs:** The CP3 run of `scripts/run-frontend-e2e-tests.sh` on 2026-12-03, at commit `5085fa1` (the front end is unchanged since `ea7b86e`, see 2.1.2), on the Pixel 9 emulator (API 37), against a local backend started with `npm run dev` and `RATE_LIMITS_DISABLED=true`. It runs all 38 end-to-end tests, so the other use cases below point back to it. The Gradle build output and progress lines are trimmed. Gradle's console only prints totals and failures, so each test's result comes from the run's JUnit report in `frontend/app/build/outputs/androidTest-results/connected/debug/`. 35 tests passed, 2 failed and 1 was skipped:
+    - `PlanTripTest.locationOffShowsChooseStartPoint` failed when it relaunched the app with location off and first looked for the Map tab: Compose found no screen yet ("No compose hierarchies found"). It passed when `PlanTripTest` and `SearchPlacesTest` were run again straight after (second log), so the failure is in the test's wait for the relaunched app, not in the scenario.
+    - `SearchPlacesTest.aSearchWithNoConnectionOffersRetry` failed in both runs, at its last step (see Search Places).
+    - `TripHistoryTest.accountWithoutTripsSaysNoTripsYet` only runs on an account with no trips, and this account already had some (see View Trip History).
     ```
-    $ bash scripts/run-frontend-e2e-tests.sh
-    ==> Starting backend (scripts/run-backend.sh) ...
-     ✔ Image cpen321-project-backend       Built
-     ✔ Container cpen321-project-mongo-1   Healthy
-     ✔ Container cpen321-project-backend-1 Started
-    ==> Backend is up. Stop with: docker compose down
+    $ ./scripts/run-frontend-e2e-tests.sh
+    ==> Backend already running on :3000; using it
     ==> Starting emulator 'Pixel_9' ...
     ==> Emulator ready.
     ==> Building and installing app...
     Installed on 1 device.
-    BUILD SUCCESSFUL in 15s
+    BUILD SUCCESSFUL in 1m 11s
     ==> Launching app...
     ==> Done. Sign in on the emulator to verify.
-    ==> Running frontend E2E tests (com.example.cpen321application.e2e.BackButtonTest,com.example.cpen321application.e2e.NavBarTest,com.example.cpen321application.e2e.PlanTripTest,com.example.cpen321application.e2e.QuestionnaireBackTest) ...
-
+    ==> Running frontend E2E tests (com.example.cpen321application.e2e.BicyclePlanTest,com.example.cpen321application.e2e.CommuteProfileTest,com.example.cpen321application.e2e.ParkingSpotTest,com.example.cpen321application.e2e.PlanningPreferencesTest,com.example.cpen321application.e2e.PlanTripTest,com.example.cpen321application.e2e.SaveParkingSpotTest,com.example.cpen321application.e2e.SearchPlacesTest,com.example.cpen321application.e2e.TripHistoryTest,com.example.cpen321application.e2e.TripLifecycleTest) ...
+    
     > Task :app:connectedDebugAndroidTest
-    Starting 12 tests on Pixel_9(AVD) - 16
-    Pixel_9(AVD) - 16 Tests 12/12 completed. (0 skipped) (0 failed)
-    Finished 12 tests on Pixel_9(AVD) - 16
+    Starting 38 tests on Pixel_9(AVD) - 17
+    com.example.cpen321application.e2e.PlanTripTest > locationOffShowsChooseStartPoint[Pixel_9(AVD) - 17] FAILED
+            java.lang.IllegalStateException: No compose hierarchies found in the app. [...]
+    com.example.cpen321application.e2e.SearchPlacesTest > aSearchWithNoConnectionOffersRetry[Pixel_9(AVD) - 17] FAILED
+            androidx.compose.ui.test.ComposeTimeoutException: Condition still not satisfied after 15000 ms
+    com.example.cpen321application.e2e.TripHistoryTest > accountWithoutTripsSaysNoTripsYet[Pixel_9(AVD) - 17] SKIPPED
+    Pixel_9(AVD) - 17 Tests 38/38 completed. (1 skipped) (2 failed)
+    Tests on Pixel_9(AVD) - 17 failed: There was 2 failure(s).
+    BUILD FAILED in 11m 9s
+    
+    PASSED  BicyclePlanTest.bikeAndTransitProducesARealBicycleJourneyOnTheMapAndTimeline  40.40 s
+    PASSED  BicyclePlanTest.bicycleOnlyJourneyCanBePlannedAndDisplayed                    25.76 s
+    PASSED  BicyclePlanTest.transitToBikeJourneyShowsTheBicycleHandoffAfterAlighting      39.63 s
+    PASSED  BicyclePlanTest.bikeToTransitJourneyShowsTheBicycleHandoffBeforeBoarding      30.93 s
+    PASSED  BicyclePlanTest.savedBikeAndTransitPreferencesAreRestoredAfterRelaunch        33.90 s
+    PASSED  BicyclePlanTest.driveOnlyAndTransitOnlyPlanningRemainAvailable                16.55 s
+    PASSED  CommuteProfileTest.updatingTheGasPriceSavesIt                                  8.23 s
+    PASSED  CommuteProfileTest.savingTheVehicleWithNoConnectionShowsTheMessage            18.01 s
+    PASSED  CommuteProfileTest.profileWithNoConnectionOffersRetry                         17.36 s
+    PASSED  CommuteProfileTest.profileShowsTheSavedCommuteDetails                          4.94 s
+    PASSED  CommuteProfileTest.aMonthlyPassWithoutZonesCantBeSaved                         6.85 s
+    PASSED  CommuteProfileTest.aGasPriceOutOfRangeIsRejected                               7.96 s
+    PASSED  CommuteProfileTest.aBlankFuelConsumptionCantBeSaved                            9.39 s
+    PASSED  CommuteProfileTest.editingTransitSavesTheNewFare                               5.70 s
+    PASSED  ParkingSpotTest.removingWithNoConnectionKeepsTheSpot                          20.79 s
+    PASSED  ParkingSpotTest.aBlankNameCantBeSaved                                         12.93 s
+    PASSED  ParkingSpotTest.removingASpotDeletesIt                                        10.34 s
+    PASSED  ParkingSpotTest.editingASpotSavesItsNewDetails                                13.04 s
+    PASSED  PlanningPreferencesTest.aChosenMaxWalkBecomesTheDefault                       20.04 s
+    PASSED  PlanningPreferencesTest.aMaxWalkChosenWithNoConnectionIsNotSaved              28.73 s
+    PASSED  PlanTripTest.noCarShowsTheProfileBanner                                       11.77 s
+    FAILED  PlanTripTest.locationOffShowsChooseStartPoint                                 13.79 s
+    PASSED  PlanTripTest.driveWithNoParkingSpotsShowsTheBanner                            12.22 s
+    PASSED  PlanTripTest.plansUpToThreeRoutesAndPreviewsOne                               18.94 s
+    PASSED  SaveParkingSpotTest.savingWithNoConnectionKeepsTheDialogOpen                  16.80 s
+    PASSED  SaveParkingSpotTest.aPlaceAlreadySavedIsRefused                               17.62 s
+    PASSED  SaveParkingSpotTest.aTwentyFirstSpotIsRefused                                  9.01 s
+    FAILED  SearchPlacesTest.aSearchWithNoConnectionOffersRetry                           29.14 s
+    PASSED  SearchPlacesTest.aSearchWithNoMatchesSaysSo                                    4.38 s
+    SKIPPED TripHistoryTest.accountWithoutTripsSaysNoTripsYet                              0.47 s
+    PASSED  TripHistoryTest.listsTripsWithTotalsAndOpensOneInPreview                       7.70 s
+    PASSED  TripHistoryTest.periodWithoutCompletedTripsSaysSo                              5.04 s
+    PASSED  TripLifecycleTest.arrivingAtTheDestinationCompletesTheTrip                    22.77 s
+    PASSED  TripLifecycleTest.startNavigatesTheTripAndEndingEarlyCancelsIt                20.49 s
+    PASSED  TripLifecycleTest.saveForLaterAddsAPlannedTripToHistory                       11.22 s
+    PASSED  TripLifecycleTest.startWhileAnotherTripIsActiveAsksToEndIt                    17.40 s
+    PASSED  TripLifecycleTest.saveForLaterWithNoConnectionShowsTheMessage                 18.41 s
+    PASSED  TripLifecycleTest.startWithNoConnectionShowsTheMessage                        21.81 s
+    ```
 
-    BUILD SUCCESSFUL in 1m 26s
-    ==> Frontend E2E tests finished.
-
-    Results (JUnit report, 12 tests, 0 failures, 0 errors, 0 skipped):
-    PASSED  PlanTripTest.driveWithNoParkingSpotsShowsTheBanner          14.79 s
-    PASSED  PlanTripTest.plansUpToThreeRoutesAndPreviewsOne             18.14 s
-    PASSED  BackButtonTest.backOnSignInExitsApp                          3.17 s
-    PASSED  BackButtonTest.backOnMainExitsApp                            2.38 s
-    PASSED  NavBarTest.barIsHiddenOnTheEditScreenAndBackReturnsToProfile 3.92 s
-    PASSED  NavBarTest.tabKeepsItsPlaceWhenSwitchingAwayAndBack          4.12 s
-    PASSED  NavBarTest.backFromHistoryOrProfileGoesToMap                 4.45 s
-    PASSED  NavBarTest.opensOnMapWithMapSelected                         1.96 s
-    PASSED  NavBarTest.historyTabShowsTheHistoryScreen                   2.35 s
-    PASSED  QuestionnaireBackTest.keepGoingClosesTheDialog               2.26 s
-    PASSED  QuestionnaireBackTest.signOutSignsOut                        2.45 s
-    PASSED  QuestionnaireBackTest.backAgainClosesTheDialog               2.66 s
+  - **Rerun** of the two classes with failures, straight after, the same way the script runs them:
+    ```
+    $ ./gradlew :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.example.cpen321application.e2e.PlanTripTest,com.example.cpen321application.e2e.SearchPlacesTest -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true
+    Starting 6 tests on Pixel_9(AVD) - 17
+    com.example.cpen321application.e2e.SearchPlacesTest > aSearchWithNoConnectionOffersRetry[Pixel_9(AVD) - 17] FAILED
+    Finished 6 tests on Pixel_9(AVD) - 17
+    BUILD FAILED in 2m 26s
+    
+    Results (JUnit report, 6 tests, 1 failure, 0 errors, 0 skipped):
+    PASSED  PlanTripTest.noCarShowsTheProfileBanner              28.32 s
+    PASSED  PlanTripTest.locationOffShowsChooseStartPoint        14.34 s
+    PASSED  PlanTripTest.driveWithNoParkingSpotsShowsTheBanner   14.71 s
+    PASSED  PlanTripTest.plansUpToThreeRoutesAndPreviewsOne      21.43 s
+    FAILED  SearchPlacesTest.aSearchWithNoConnectionOffersRetry  30.21 s
+    PASSED  SearchPlacesTest.aSearchWithNoMatchesSaysSo           6.53 s
     ```
 
 - **Use Case: Plan Multimodal Trip, with Bike** ([Requirements_and_Design.md, Use Case 1](Requirements_and_Design.md#uc1), #88)
@@ -786,8 +865,15 @@ The test designs cover every use case of three features from Requirements_and_De
     | 6. The app shows up to three routes labelled Cheapest, Fastest and Balanced. | Tap a route that includes Bike, and check Trip Preview: **Bike to …** and the green bicycle icon and leg on the timeline. For Bike → Transit, **Lock bike at …** (or **Put bike on rack / bring bike aboard at …**) comes before **Board at …**; for Transit → Bike, **Get off at …** comes before **Pick up bike at …** (or **Take bike off at …**); for bicycle only, there is no **Get off at**. With Drive only and then Transit only, a Drive route and then a Transit route show. |
     | Saved Bike preference | `savedBikeAndTransitPreferencesAreRestoredAfterRelaunch`: save Bike and Transit as the default modes, relaunch the app, plan again without opening the modes menu, and check a Bike and Transit route still shows. |
 
-  <!-- TODO (CP3): add the BicyclePlanTest results from the CP3 run -->
-  - **Test Logs:** _see the CP3 run above_
+  - **Test Logs:** from the CP3 run under Plan Multimodal Trip above, all passed:
+    ```
+    PASSED  BicyclePlanTest.bikeAndTransitProducesARealBicycleJourneyOnTheMapAndTimeline  40.40 s
+    PASSED  BicyclePlanTest.bicycleOnlyJourneyCanBePlannedAndDisplayed                    25.76 s
+    PASSED  BicyclePlanTest.transitToBikeJourneyShowsTheBicycleHandoffAfterAlighting      39.63 s
+    PASSED  BicyclePlanTest.bikeToTransitJourneyShowsTheBicycleHandoffBeforeBoarding      30.93 s
+    PASSED  BicyclePlanTest.savedBikeAndTransitPreferencesAreRestoredAfterRelaunch        33.90 s
+    PASSED  BicyclePlanTest.driveOnlyAndTransitOnlyPlanningRemainAvailable                16.55 s
+    ```
 
 - **Use Case: Preview Route** ([Requirements_and_Design.md, Use Case 2](Requirements_and_Design.md#uc2))
 
@@ -803,7 +889,10 @@ The test designs cover every use case of three features from Requirements_and_De
     | 2 (unknown parking cost). A parking spot's cost isn't known, so the timeline says "Parking cost unknown". | Not automated yet: the test's spot is saved without a cost, but whether the picked route uses it depends on Google's times. |
     | Failure scenarios | None: Trip Preview shows the routes Planning already has, so it makes no request that could fail. |
 
-  - **Test Logs:** the same run as Plan Multimodal Trip above, since `plansUpToThreeRoutesAndPreviewsOne` covers both use cases.
+  - **Test Logs:** from the CP3 run under Plan Multimodal Trip above, since `plansUpToThreeRoutesAndPreviewsOne` covers both use cases. It passed in both runs:
+    ```
+    PASSED  PlanTripTest.plansUpToThreeRoutesAndPreviewsOne  18.94 s
+    ```
 
 
 - **Use Case: Set Planning Preferences** ([Requirements_and_Design.md 3.4, use case 10](Requirements_and_Design.md#34-use-case-description))
@@ -818,8 +907,11 @@ The test designs cover every use case of three features from Requirements_and_De
     | Default modes | Not automated through the app: no screen saves the default modes. `BicyclePlanTest.savedBikeAndTransitPreferencesAreRestoredAfterRelaunch` saves them through the backend and checks that Planning uses them. |
     | Failure: there is no connection when the walk is chosen, so the trip uses it but it isn't saved. | `aMaxWalkChosenWithNoConnectionIsNotSaved`: plan, turn airplane mode on, pick a new walk and check the chip shows it, turn airplane mode off, check the backend still has the old walk, then relaunch and check Planning starts from the old walk. |
 
-  <!-- TODO (CP3): add the PlanningPreferencesTest results from the CP3 run -->
-  - **Test Logs:** _see the CP3 run_
+  - **Test Logs:** from the CP3 run under Plan Multimodal Trip above, all passed:
+    ```
+    PASSED  PlanningPreferencesTest.aChosenMaxWalkBecomesTheDefault           20.04 s
+    PASSED  PlanningPreferencesTest.aMaxWalkChosenWithNoConnectionIsNotSaved  28.73 s
+    ```
 
 - **Use Case: Save Trip for Later** ([Requirements_and_Design.md 3.4, use case 12](Requirements_and_Design.md#34-use-case-description))
 
@@ -832,8 +924,11 @@ The test designs cover every use case of three features from Requirements_and_De
     | 3. The trip shows in History with **Start** and **Delete**. | Open the History tab and check a trip to Waterfront Station shows with **Start** and **Delete**. The trip is deleted afterwards. |
     | Failure: there is no connection, so the app shows "Couldn't update the trip. Check your connection and try again." and stays in Trip Preview. | `saveForLaterWithNoConnectionShowsTheMessage`: open a route, turn airplane mode on, tap **Save for later**, check the message shows and **Save for later** is still on screen, then turn airplane mode off and check the backend has no new trip. |
 
-  <!-- TODO (CP3): add the TripLifecycleTest results from the CP3 run -->
-  - **Test Logs:** _see the CP3 run_
+  - **Test Logs:** from the CP3 run under Plan Multimodal Trip above, all passed:
+    ```
+    PASSED  TripLifecycleTest.saveForLaterAddsAPlannedTripToHistory        11.22 s
+    PASSED  TripLifecycleTest.saveForLaterWithNoConnectionShowsTheMessage  18.41 s
+    ```
 
 - **Use Case: Navigate Trip** ([Requirements_and_Design.md, Use Case 3](Requirements_and_Design.md#uc3))
 
@@ -854,7 +949,13 @@ The test designs cover every use case of three features from Requirements_and_De
     | 5a. The user taps **End** away from the destination, and the app asks "End trip early?". | `startNavigatesTheTripAndEndingEarlyCancelsIt`: tap **End**, check "End trip early?" shows, tap **Keep going** and check Navigation is still open, then tap **End** and **End trip**, wait for "Trip cancelled" and the Map tab, and check the backend has the trip `CANCELLED`. |
     | 6a. TransLink's live data isn't available, so the app shows "Scheduled times, not live". | Not automated, as in step 6. |
 
-  - **Test Logs:** _see the CP3 run_
+  - **Test Logs:** from the CP3 run under Plan Multimodal Trip above, all passed:
+    ```
+    PASSED  TripLifecycleTest.startNavigatesTheTripAndEndingEarlyCancelsIt  20.49 s
+    PASSED  TripLifecycleTest.arrivingAtTheDestinationCompletesTheTrip      22.77 s
+    PASSED  TripLifecycleTest.startWhileAnotherTripIsActiveAsksToEndIt      17.40 s
+    PASSED  TripLifecycleTest.startWithNoConnectionShowsTheMessage          21.81 s
+    ```
 
 **Feature: Parking Spots and Place Search**
 
@@ -869,7 +970,11 @@ The test designs cover every use case of three features from Requirements_and_De
     | Failure: Google Places finds nothing, so the app shows "No places found". | `SearchPlacesTest.aSearchWithNoMatchesSaysSo`: type letters no place is called, check "No places found" shows and no suggestion does. |
     | Failure: Google Places can't be reached, so the app shows "Couldn't search. Check your connection." with **Retry**. | `SearchPlacesTest.aSearchWithNoConnectionOffersRetry`: turn airplane mode on, search for Waterfront Station, check the message shows, turn airplane mode off, tap **Retry**, and check Waterfront Station is suggested. |
 
-  - **Test Logs:** _see the CP3 run_
+  - **Test Logs:** from the CP3 run under Plan Multimodal Trip above. Steps 1 and 2 pass in every other end-to-end test, which all search for a place. `aSearchWithNoConnectionOffersRetry` failed in both runs at its last step: the message and **Retry** showed with airplane mode on, but after airplane mode went off (the test waits until the device has a validated network and the backend answers) and **Retry** was tapped, no Waterfront Station suggestion showed within 15 s. The cause isn't known yet: the app or the Google Places SDK may not recover the connection by the time **Retry** asks again, or the test may not wait long enough.
+    ```
+    PASSED  SearchPlacesTest.aSearchWithNoMatchesSaysSo           4.38 s
+    FAILED  SearchPlacesTest.aSearchWithNoConnectionOffersRetry  29.14 s
+    ```
 
 - **Use Case: Save Parking Spot** ([Requirements_and_Design.md, Use Case 4](Requirements_and_Design.md#uc4))
 
@@ -886,7 +991,13 @@ The test designs cover every use case of three features from Requirements_and_De
     | 4b. The place is already one of the user's spots. | `SaveParkingSpotTest.aPlaceAlreadySavedIsRefused`: learn the place's Google ID by saving it once through the app and removing it, relaunch, open the place's sheet, save the same place through the backend (as another device would), then tap **Save as parking spot** and **Save**, check "This place is already one of your parking spots." shows with the dialog still open, and check the backend has only the other device's spot. (The app hides **Save as parking spot** for a place it already knows is saved, so only a save from another device reaches this.) |
     | 4c. There is no connection. | `SaveParkingSpotTest.savingWithNoConnectionKeepsTheDialogOpen`: open the save dialog and enter a name, turn airplane mode on, tap **Save**, check "Couldn't save. Check your connection and try again." shows with the dialog still open, then turn airplane mode off and check the backend saved nothing. |
 
-  - **Test Logs:** _see the CP3 run_
+  - **Test Logs:** from the CP3 run under Plan Multimodal Trip above, all passed. Steps 1 to 4 are the first part of every `ParkingSpotTest` test and of `plansUpToThreeRoutesAndPreviewsOne`.
+    ```
+    PASSED  SaveParkingSpotTest.aTwentyFirstSpotIsRefused                  9.01 s
+    PASSED  SaveParkingSpotTest.aPlaceAlreadySavedIsRefused               17.62 s
+    PASSED  SaveParkingSpotTest.savingWithNoConnectionKeepsTheDialogOpen  16.80 s
+    PASSED  PlanTripTest.plansUpToThreeRoutesAndPreviewsOne               18.94 s
+    ```
 
 - **Use Case: Edit Parking Spot** ([Requirements_and_Design.md 3.4, use case 16](Requirements_and_Design.md#34-use-case-description))
 
@@ -899,8 +1010,11 @@ The test designs cover every use case of three features from Requirements_and_De
     | 3. The app saves the spot and its sheet shows the new details. | Wait for the new name on the sheet, check the dialog closed and "$3.00 per hour" shows, and check the backend has the new name, 300 cents and `HOUR`. The spot is removed afterwards. |
     | Failure: the name is blank or the cost is invalid, so the field is marked and **Save** stays disabled. | `aBlankNameCantBeSaved`: clear the name, check "Enter a name" shows and **Save** is disabled, tap **Cancel**, and check the backend still has the old name. An invalid cost isn't automated. |
 
-  <!-- TODO (CP3): add the ParkingSpotTest results from the CP3 run -->
-  - **Test Logs:** _see the CP3 run_
+  - **Test Logs:** from the CP3 run under Plan Multimodal Trip above, all passed:
+    ```
+    PASSED  ParkingSpotTest.editingASpotSavesItsNewDetails  13.04 s
+    PASSED  ParkingSpotTest.aBlankNameCantBeSaved           12.93 s
+    ```
 
 - **Use Case: Remove Parking Spot** ([Requirements_and_Design.md 3.4, use case 17](Requirements_and_Design.md#34-use-case-description))
 
@@ -913,7 +1027,11 @@ The test designs cover every use case of three features from Requirements_and_De
     | 3. The app removes the spot, shows "Parking spot removed", and the sheet offers **Save as parking spot** again. | Wait for "Parking spot removed" and **Save as parking spot**, and check the backend no longer has the spot. |
     | Failure: there is no connection, so the app shows "Couldn't remove. Check your connection and try again." and the spot stays. | `removingWithNoConnectionKeepsTheSpot`: turn airplane mode on, remove the spot, check the message shows and **Remove parking spot** is still on the sheet, then turn airplane mode off and check the backend still has the spot. |
 
-  - **Test Logs:** _see the CP3 run_
+  - **Test Logs:** from the CP3 run under Plan Multimodal Trip above, all passed:
+    ```
+    PASSED  ParkingSpotTest.removingASpotDeletesIt                10.34 s
+    PASSED  ParkingSpotTest.removingWithNoConnectionKeepsTheSpot  20.79 s
+    ```
 
 **Feature: Commute Profile**
 
@@ -931,8 +1049,11 @@ The test designs cover every use case of three features from Requirements_and_De
     | 2. The app shows the user's name and email, car, transit fare and last gas price. | Check the backend's name, email, car make and model, fuel use, fare, and last gas price (or "Not set") each show, formatted as the app formats them. |
     | Failure: the profile can't load, so the app shows "Couldn't load your profile." with **Retry**. | `profileWithNoConnectionOffersRetry`: turn airplane mode on before Profile first opens, tap **Profile**, check the message shows, turn airplane mode off, tap **Retry**, and check the profile loads. |
 
-  <!-- TODO (CP3): add the CommuteProfileTest results from the CP3 run -->
-  - **Test Logs:** _see the CP3 run_
+  - **Test Logs:** from the CP3 run under Plan Multimodal Trip above, all passed:
+    ```
+    PASSED  CommuteProfileTest.profileShowsTheSavedCommuteDetails   4.94 s
+    PASSED  CommuteProfileTest.profileWithNoConnectionOffersRetry  17.36 s
+    ```
 
 - **Use Case: Edit Vehicle** ([Requirements_and_Design.md 3.4, use case 6](Requirements_and_Design.md#34-use-case-description))
 
@@ -946,7 +1067,12 @@ The test designs cover every use case of three features from Requirements_and_De
     | Failure: a required answer is missing or invalid, so it's marked and nothing is saved. | `CommuteProfileTest.aBlankFuelConsumptionCantBeSaved`: open Edit vehicle, delete the fuel consumption, tap **Save**, check "Required" shows and the screen stays open, check the backend's car hasn't changed, then go Back and **Discard**. |
     | Failure: there is no connection, so the app shows "Couldn't save. Check your connection and try again." | `CommuteProfileTest.savingTheVehicleWithNoConnectionShowsTheMessage`: open Edit vehicle, turn airplane mode on, tap **Save**, check the message shows and the screen stays open, then turn airplane mode off and check the backend's car hasn't changed. |
 
-  - **Test Logs:** the same run as Plan Multimodal Trip above, and the CommuteProfileTest results from the CP3 run.
+  - **Test Logs:** from the CP3 run under Plan Multimodal Trip above, all passed:
+    ```
+    PASSED  PlanTripTest.noCarShowsTheProfileBanner                             11.77 s
+    PASSED  CommuteProfileTest.aBlankFuelConsumptionCantBeSaved                  9.39 s
+    PASSED  CommuteProfileTest.savingTheVehicleWithNoConnectionShowsTheMessage  18.01 s
+    ```
 
 - **Use Case: Edit Transit** ([Requirements_and_Design.md 3.4, use case 7](Requirements_and_Design.md#34-use-case-description))
 
@@ -959,7 +1085,11 @@ The test designs cover every use case of three features from Requirements_and_De
     | 3. The app saves it, and Profile shows the new fare. | Wait for the edit screen to close, check the new fare shows on Profile, and check the backend has the new fare type. The profile is put back afterwards. |
     | Failure: an adult monthly pass has no zones, so the app shows "Please choose an option" and saves nothing. | `aMonthlyPassWithoutZonesCantBeSaved`: set the account's fare to contactless through the backend, open Edit transit, pick **Adult monthly pass** without zones, tap **Save**, check "Please choose an option" shows and the screen stays open, check the backend still has contactless, then go Back and **Discard**. |
 
-  - **Test Logs:** _see the CP3 run_
+  - **Test Logs:** from the CP3 run under Plan Multimodal Trip above, all passed:
+    ```
+    PASSED  CommuteProfileTest.editingTransitSavesTheNewFare         5.70 s
+    PASSED  CommuteProfileTest.aMonthlyPassWithoutZonesCantBeSaved   6.85 s
+    ```
 
 - **Use Case: Update Gas Price** ([Requirements_and_Design.md 3.4, use case 8](Requirements_and_Design.md#34-use-case-description))
 
@@ -972,7 +1102,11 @@ The test designs cover every use case of three features from Requirements_and_De
     | 3. The app saves it with today's date, and Profile shows it. | Wait for "189.9 ¢/L, updated …", check the dialog closed, and check the backend has 189.9. The old price is saved again afterwards. |
     | Failure: the price is outside 50.0 to 400.0 ¢/L, so the app shows "Enter a price between 50.0 and 400.0" and the dialog stays open. | `aGasPriceOutOfRangeIsRejected`: type 30.0, tap **Save**, check the message shows and the dialog stays open, and check the backend's price hasn't changed. |
 
-  - **Test Logs:** _see the CP3 run_
+  - **Test Logs:** from the CP3 run under Plan Multimodal Trip above, all passed:
+    ```
+    PASSED  CommuteProfileTest.updatingTheGasPriceSavesIt      8.23 s
+    PASSED  CommuteProfileTest.aGasPriceOutOfRangeIsRejected   7.96 s
+    ```
 
 **Feature: Trip History and Insights**
 
@@ -990,4 +1124,9 @@ The test designs cover every use case of three features from Requirements_and_De
     | 2a. Loading fails, so the app shows "Couldn't load trip history. Check your connection and try again." with **Retry**. | Not automated end to end: the app loads the history once, right after it checks the session when it opens. With no connection at that point it stops at "Couldn't reach Trailmix" before History, and once History has loaded it doesn't load again, so only a connection lost between those two requests reaches this message. The unit test `TripHistoryViewModelTest.loadingFailureShowsTheMessageAndRetryLoads` checks the message and **Retry**. |
     | 5a. The trip was saved by an earlier version of the app, without the details Trip Preview needs, so it can't be opened. | Not automated: the API can no longer save a trip without its route. The API tests "Trip saved before CP2 loads with defaults" and "Trip saved before CP2 counts as COMPLETED" check such trips, and the app doesn't make a row tappable when its trip has no route (`TripHistoryRow` in `TripHistoryScreen.kt`). |
 
-  - **Test Logs:** _see the CP3 run_
+  - **Test Logs:** from the CP3 run under Plan Multimodal Trip above. `accountWithoutTripsSaysNoTripsYet` was skipped, as designed, since the test account already had trips, and completed and cancelled trips can't be deleted.
+    ```
+    PASSED  TripHistoryTest.listsTripsWithTotalsAndOpensOneInPreview   7.70 s
+    PASSED  TripHistoryTest.periodWithoutCompletedTripsSaysSo          5.04 s
+    SKIPPED TripHistoryTest.accountWithoutTripsSaysNoTripsYet          0.47 s
+    ```
