@@ -326,10 +326,10 @@ describe('Mocked: POST /api/routes/plan limits', () => {
   // Expected behavior: a typo stops the backend from starting, instead of silently running with the default
   // Expected output: an error
   test.each([
-    ['PLAN_HOURLY_LIMIT_PER_ADDRESS', '1OO'],
-    ['PLAN_DAILY_LIMIT_PER_USER', '0'],
-  ])('Refuses to start with %s=%s', (name, value) => {
-    process.env[name] = value;
+    ['PLAN_HOURLY_LIMIT_PER_ADDRESS=1OO', { PLAN_HOURLY_LIMIT_PER_ADDRESS: '1OO' }],
+    ['PLAN_DAILY_LIMIT_PER_USER=0', { PLAN_DAILY_LIMIT_PER_USER: '0' }],
+  ])('Refuses to start with %s', (_setting, settings) => {
+    Object.assign(process.env, settings);
 
     expect(() => createApp()).toThrow();
   });
