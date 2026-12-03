@@ -39,6 +39,7 @@
 | 2026-12-02        | 2.1.1, 2.1.4, 4.1, 4.2 | Brought the spec up to the code on `main`: removed `planning-modes.test.ts`, which the review deleted, from 2.1.1; added PR #108's four cancellation tests to the 2.1.4 table and fixed its line links that had moved; cited Plan Multimodal Trip's failure scenarios by their current numbers (5a, 5b); and said the timetabled test's clock is now in 2037. In 4.1, every `e2e/` class resets the account, the shared-support sentence counts three classes, and `TripProgressParsingTest` and `CancelledTripSummaryTest` are listed. The Bike rows in 4.2 also accept the bike-aboard rows |
 | 2026-12-02        | 2.1.1, 2.1.4 | The per-address hourly and per-user daily plan limits can be raised in `backend/.env` (`PLAN_HOURLY_LIMIT_PER_ADDRESS`, `PLAN_DAILY_LIMIT_PER_USER`) for testing days. Added API tests that both follow the environment and that an invalid value stops the backend from starting, and fixed the plan-limit line links that moved |
 | 2026-12-02        | 2.1.4 | Updated the line links into `gtfs-rt-decoder.test.ts` and `live-updates.test.ts`, which moved when their fixture helper was inlined to fix a Codacy issue |
+| 2026-12-03        | 3.2 | Recorded the NFR 3 latency test results from commit `5085fa1` |
 
 ---
 
@@ -662,11 +663,12 @@ NFR 3 is the second automated NFR test, in place of the Security test planned at
 - **Live Update Latency**
 
   - **Verification:** The test runs the real app, `GET /api/users/me/trips/:id/live/stream` endpoint, TransLink poller, request quota and test MongoDB, with only TransLink faked (by mocking `fetch`) and the poller and the stream's checks on a fake clock, so minutes of polling run in about a second. For each case it signs in a user, creates an active trip that rides the 99 and then walks, and opens the trip's stream once, as Navigation does. The fake TransLink then publishes a change: a new 300 s delay on the trip's run in one test, and a new alert on its line in the other. To measure the worst case rather than one lucky timing, each test publishes the change at 10 points in the poller's 30 s cycle (every 3 s), with the stream's 5 s checks 0, 1, 2.5 and 4 s out of step with the poller (another rider's trip started the polling earlier), which is 40 runs per test. Each run measures the time from TransLink publishing the change to the event that pushes it, and checks every event is `live: true`. The test prints the worst and mean latency over the 40 runs, and passes only if the worst is at most 60 s. The expected worst case is a change published just after a poll, fetched by the next poll and pushed at the stream's next check, about 30 + 5 s.
-  - **Log Output**
-    <!-- TODO: paste the output of ./scripts/run-backend-nfr-tests.sh (or .ps1) from the CP3 run here, with its date and commit -->
+  - **Log Output** (2026-12-03, Node 26.13.0, commit `5085fa1`)
     ```
-    NFR 3 delay: worst … s, mean … s over 40 phases
-    NFR 3 alert: worst … s, mean … s over 40 phases
+    NFR 3 delay: worst 32.999 s, mean 17.2 s over 40 phases
+    NFR 3 alert: worst 32.999 s, mean 17.2 s over 40 phases
+    Test Suites: 1 passed, 1 total
+    Tests:       2 passed, 2 total
     ```
 
 - **Planner under load (issue #89)**
